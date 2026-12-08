@@ -17,6 +17,9 @@ Le dossier `wordpress/flyverbier-reservation/` est une extension WordPress.
 - Vérification toutes les 20 secondes et au retour sur la page ; mise à jour automatique dès qu'aucune fiche n'est
   ouverte. **Toucher le bouton** recharge tout l'agenda immédiatement.
 - Technique : version des données (`fvr_rev`) changée à chaque écriture dans les tables `wp_fvr_*`, route `GET fvr/v1/rev`.
+- v1.15.1 : chargement plus rapide — les données des semaines autour de la date affichée sont incluses dans la page
+  (plus d'attente d'une 2e requête au démarrage), préchargement différé, vérification toutes les 30 s ;
+  avec un lien (jeton), plus de nonce WordPress qui expirait sur une page restée ouverte plus de 24 h.
 
 ### Gérer chaque créneau depuis l'agenda (v1.14)
 

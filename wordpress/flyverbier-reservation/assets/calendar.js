@@ -137,7 +137,8 @@
     options = options || {};
     options.headers = options.headers || {};
     options.credentials = 'same-origin';
-    if (C.nonce) options.headers['X-WP-Nonce'] = C.nonce;
+    // Avec un lien (jeton), pas de nonce WordPress : il expire après 24 h et bloquerait une page restée ouverte
+    if (C.nonce && !C.token) options.headers['X-WP-Nonce'] = C.nonce;
     return fetch(url, options).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) throw new Error(data.message || 'Erreur ' + res.status);
@@ -247,16 +248,26 @@
       if (!covered(r[0], r[1])) fetchRange(r[0], r[1], true).catch(function () {});
     });
   }
+  // Précharge les périodes voisines un peu plus tard, pour ne pas ralentir l'affichage
+  var prefetchTimer;
+  function prefetchLater() { clearTimeout(prefetchTimer); prefetchTimer = setTimeout(prefetch, 1500); }
   function load() {
+    // Premier affichage : données déjà incluses dans la page
+    if (C.initial) {
+      merge(C.initial);
+      state.rev = C.initialRev || null;
+      C.initial = null;
+    }
     var r = neededRange();
     if (state.data && covered(r[0], r[1])) {
       render();
-      fetchRange(r[0], r[1], true).catch(function () {});
-      prefetch();
+      if (!load.first) load.first = true; else fetchRange(r[0], r[1], true).catch(function () {});
+      prefetchLater();
       return Promise.resolve();
     }
+    load.first = true;
     if (state.data) render(); // affiche déjà la nouvelle période (vide) avec la barre de chargement
-    return fetchRange(r[0], r[1], false).then(function () { render(); prefetch(); }).catch(function (err) {
+    return fetchRange(r[0], r[1], false).then(function () { render(); prefetchLater(); }).catch(function (err) {
       if (!state.data) root.innerHTML = '<p class="g-error">Impossible de charger l\'agenda : ' + esc(err.message) + '</p>';
       else toast('Connexion impossible : ' + err.message);
     });
@@ -418,8 +429,10 @@
     });
   }
   // Vérifie (requête très légère) si quelque chose a changé ailleurs
+  var lastCheck = 0;
   function checkRev() {
-    if (document.hidden || state.sync === 'busy' || !state.data) return;
+    if (document.hidden || state.sync === 'busy' || !state.data || Date.now() - lastCheck < 5000) return;
+    lastCheck = Date.now();
     api('rev').then(function (d) {
       if (state.rev === null) state.rev = d.rev;
       if (d.rev === state.rev) { if (state.sync !== 'ok') setSync('ok'); return; }
@@ -1798,7 +1811,7 @@
   }, { passive: true });
 
   // Ligne « maintenant » et nouvelles réservations : actualisation régulière
-  setInterval(checkRev, 20000);
+  setInterval(checkRev, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkRev(); });
   window.addEventListener('focus', checkRev);
   window.addEventListener('offline', function () { setSync('off'); });

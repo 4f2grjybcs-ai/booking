@@ -326,6 +326,14 @@ add_action('template_redirect', function () {
     }
     $pilot = $ctx['pilot'] ?? null;
     $config = fvr_calendar_config($canEdit, $ctx ? $token : '', $pilot);
+    // Données des semaines autour de la date affichée incluses dans la page : pas d'attente d'une 2e requête au démarrage
+    $anchor = $config['start'] ?: fvr_today();
+    $from = min(gmdate('Y-m-d', strtotime($anchor . ' -7 days')),
+        gmdate('Y-m-d', strtotime('monday this week', strtotime(substr($anchor, 0, 8) . '01 12:00:00'))));
+    $to = max(gmdate('Y-m-d', strtotime($anchor . ' +38 days')),
+        gmdate('Y-m-d', strtotime('sunday this week', strtotime(gmdate('Y-m-t', strtotime($anchor . ' 12:00:00')) . ' 12:00:00'))));
+    $config['initialRev'] = fvr_rev();
+    $config['initial'] = fvr_calendar_data($from, $to, $canEdit);
     $site = get_bloginfo('name');
     ?><!DOCTYPE html>
 <html lang="fr">

@@ -10,6 +10,17 @@ Le dossier `wordpress/flyverbier-reservation/` est une extension WordPress.
 4. Créer une page « Réserver » contenant le shortcode `[reservation_parapente]`.
 5. Vérifier **Réglages → Général → Fuseau horaire** = Zurich.
 
+### Page de réservation en français et en anglais (v1.16)
+
+- Bouton **FR | EN** en haut du formulaire de réservation : tout le formulaire change de langue sans recharger la page.
+  Langue par défaut : celle du téléphone / navigateur (français si français, sinon anglais), puis le choix du client est mémorisé.
+- Le reste du site n'est pas concerné (pas besoin d'extension de traduction).
+- **E-mail de confirmation et message de fin dans la langue du client.** Textes anglais modifiables dans
+  Paramètres → Réservation et e-mails → « Version anglaise » (textes par défaut fournis) ; bouton « Test en anglais ».
+- **Types de vol** : lignes « EN » (nom, description, durée) ; vide = texte français.
+- **Conditions générales en anglais** (vide = version française). Informations pratiques en anglais (vide = version française).
+- L'e-mail administrateur et l'agenda restent en français ; l'e-mail administrateur indique « Langue : Anglais ».
+
 ### Indicateur « À jour » dans l'agenda (v1.15)
 
 - Bouton en haut de l'agenda : **vert « À jour »**, **rouge « Pas à jour »** (une réservation ou un réglage a changé

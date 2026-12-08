@@ -98,6 +98,8 @@ add_action('admin_post_fvr', function () {
             $data = [
                 'name' => sanitize_text_field($p['name'] ?? ''), 'description' => sanitize_textarea_field($p['description'] ?? ''),
                 'duration' => sanitize_text_field($p['duration'] ?? ''), 'price' => (float) ($p['price'] ?? 0),
+                'name_en' => sanitize_text_field($p['name_en'] ?? ''), 'description_en' => sanitize_textarea_field($p['description_en'] ?? ''),
+                'duration_en' => sanitize_text_field($p['duration_en'] ?? ''),
                 'active' => empty($p['active']) ? 0 : 1, 'sort_order' => (int) ($p['sort_order'] ?? 0),
             ];
             if ($data['name'] === '') {
@@ -214,11 +216,17 @@ add_action('admin_post_fvr', function () {
                 'terms'             => wp_kses_post($p['terms'] ?? ''),
                 'reply_to'          => sanitize_email($p['reply_to'] ?? ''),
                 'terms_in_email'    => empty($p['terms_in_email']) ? 0 : 1,
+                'client_subject_en'   => sanitize_text_field($p['client_subject_en'] ?? ''),
+                'client_message_en'   => sanitize_textarea_field($p['client_message_en'] ?? ''),
+                'client_info_en'      => sanitize_textarea_field($p['client_info_en'] ?? ''),
+                'client_signature_en' => sanitize_textarea_field($p['client_signature_en'] ?? ''),
+                'screen_message_en'   => sanitize_textarea_field($p['screen_message_en'] ?? ''),
+                'terms_en'            => wp_kses_post($p['terms_en'] ?? ''),
             ]));
             fvr_back($settingsUrl, 'Réglages enregistrés.');
 
         case 'test_email':
-            $sample = fvr_sample_booking();
+            $sample = fvr_sample_booking(fvr_lang($p['lang'] ?? 'fr'));
             $ok = fvr_send_client_email($sample) && fvr_send_admin_email($sample);
             fvr_back($settingsUrl, $ok ? 'E-mails de test envoyés à ' . fvr_settings()['admin_email'] . '. Vérifiez aussi le dossier spam.'
                 : "L'envoi a échoué : votre hébergement n'envoie pas d'e-mails. Installez l'extension « WP Mail SMTP ».", !$ok);
@@ -516,7 +524,8 @@ function fvr_page_settings(): void
     $blocked = $wpdb->get_results($wpdb->prepare('SELECT * FROM ' . fvr_table('blocked') . ' WHERE date >= %s ORDER BY date',
         gmdate('Y-m-d', strtotime(fvr_today() . ' -30 days'))), ARRAY_A);
     $s = fvr_settings();
-    $newFlight = ['id' => 0, 'name' => '', 'description' => '', 'duration' => '', 'price' => '', 'active' => 1, 'sort_order' => count($flights)];
+    $newFlight = ['id' => 0, 'name' => '', 'description' => '', 'duration' => '', 'name_en' => '', 'description_en' => '', 'duration_en' => '',
+        'price' => '', 'active' => 1, 'sort_order' => count($flights)];
     $newSlot = ['id' => 0, 'time' => '', 'capacity' => 4, 'active' => 1];
     ?>
     <div class="wrap fvr-admin">
@@ -609,9 +618,12 @@ function fvr_page_settings(): void
           <?php foreach (array_merge($flights, [$newFlight]) as $fl): $fid = 'fvr-flight-' . (int) $fl['id']; ?>
             <tr>
               <td class="fvr-w-s"><input form="<?php echo $fid; ?>" type="number" name="sort_order" value="<?php echo (int) $fl['sort_order']; ?>"></td>
-              <td><input form="<?php echo $fid; ?>" type="text" name="name" value="<?php echo esc_attr($fl['name']); ?>" placeholder="<?php echo $fl['id'] ? '' : 'Nouveau vol…'; ?>"></td>
-              <td><input form="<?php echo $fid; ?>" type="text" name="description" value="<?php echo esc_attr($fl['description']); ?>"></td>
-              <td class="fvr-w-m"><input form="<?php echo $fid; ?>" type="text" name="duration" value="<?php echo esc_attr($fl['duration']); ?>"></td>
+              <td><input form="<?php echo $fid; ?>" type="text" name="name" value="<?php echo esc_attr($fl['name']); ?>" placeholder="<?php echo $fl['id'] ? '' : 'Nouveau vol…'; ?>">
+                <input form="<?php echo $fid; ?>" type="text" name="name_en" class="fvr-en" value="<?php echo esc_attr($fl['name_en'] ?? ''); ?>" placeholder="EN – nom en anglais"></td>
+              <td><input form="<?php echo $fid; ?>" type="text" name="description" value="<?php echo esc_attr($fl['description']); ?>">
+                <input form="<?php echo $fid; ?>" type="text" name="description_en" class="fvr-en" value="<?php echo esc_attr($fl['description_en'] ?? ''); ?>" placeholder="EN – description en anglais"></td>
+              <td class="fvr-w-m"><input form="<?php echo $fid; ?>" type="text" name="duration" value="<?php echo esc_attr($fl['duration']); ?>">
+                <input form="<?php echo $fid; ?>" type="text" name="duration_en" class="fvr-en" value="<?php echo esc_attr($fl['duration_en'] ?? ''); ?>" placeholder="EN"></td>
               <td class="fvr-w-m"><input form="<?php echo $fid; ?>" type="number" step="0.01" name="price" value="<?php echo esc_attr($fl['price']); ?>"></td>
               <td><input form="<?php echo $fid; ?>" type="checkbox" name="active" value="1"<?php checked($fl['active'], 1); ?>></td>
               <td class="fvr-nowrap">
@@ -630,6 +642,7 @@ function fvr_page_settings(): void
           <?php endforeach; ?>
           </tbody>
         </table>
+        <p class="description">Lignes « EN » : textes affichés aux clients qui réservent en anglais (si vide : texte français).</p>
       </div>
 
       <div class="fvr-panel">
@@ -728,12 +741,25 @@ function fvr_page_settings(): void
           <h3>Message affiché à l'écran après la réservation</h3>
           <label><textarea name="screen_message" rows="2" class="large-text"><?php echo esc_textarea($s['screen_message']); ?></textarea></label>
 
+          <h3>🇬🇧 Version anglaise (clients qui réservent en anglais)</h3>
+          <p class="description">Utilisée quand le client choisit « EN » sur la page de réservation. Mêmes mots-clés qu'en français.
+            Informations pratiques et conditions générales vides = version française.</p>
+          <label>Subject <input type="text" name="client_subject_en" class="large-text" value="<?php echo esc_attr($s['client_subject_en']); ?>"></label>
+          <label>Greeting <textarea name="client_message_en" rows="3" class="large-text"><?php echo esc_textarea($s['client_message_en']); ?></textarea></label>
+          <label>Practical information <textarea name="client_info_en" rows="4" class="large-text" placeholder="Meet at the Médran cable car, 20 minutes before your flight. Bring good shoes and a warm jacket."><?php echo esc_textarea($s['client_info_en']); ?></textarea></label>
+          <label>Signature <textarea name="client_signature_en" rows="4" class="large-text"><?php echo esc_textarea($s['client_signature_en']); ?></textarea></label>
+          <label>On-screen message after booking <textarea name="screen_message_en" rows="2" class="large-text"><?php echo esc_textarea($s['screen_message_en']); ?></textarea></label>
+          <p><strong>Terms and conditions</strong></p>
+          <?php wp_editor($s['terms_en'], 'fvr_terms_en', ['textarea_name' => 'terms_en', 'textarea_rows' => 10, 'media_buttons' => false,
+              'teeny' => true, 'quicktags' => false]); ?>
+
           <p class="fvr-tags"><strong>Mots-clés disponibles</strong> (remplacés automatiquement) :
             <?php foreach (array_keys(fvr_placeholders(fvr_sample_booking())) as $tag): ?><code><?php echo esc_html($tag); ?></code> <?php endforeach; ?></p>
           <p><button class="button button-primary">Enregistrer</button></p>
         </form>
         <?php echo fvr_form_open('test_email', 'class="fvr-inline"'); ?>
           <p><button class="button">Envoyer un e-mail de test à <?php echo esc_html($s['admin_email']); ?></button>
+            <button class="button" name="lang" value="en">Test en anglais 🇬🇧</button>
             <span class="description">Vous recevez l'e-mail client et l'e-mail administrateur d'une réservation fictive.</span></p>
         </form>
       </div>

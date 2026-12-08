@@ -112,3 +112,15 @@
 .fvr-terms-accept { border: 0; border-radius: 8px; background: var(--fvr-accent); color: #fff; padding: .6rem 1.2rem; font: inherit; font-weight: 600; cursor: pointer; }
 
 .fvr-deadline { font-size: .9rem; margin: -.25rem 0 .75rem; }
+
+/* Bouton de langue FR | EN */
+.fvr-lang { display: flex; justify-content: flex-end; margin: 0 0 .75rem; }
+.fvr-lang button {
+  appearance: none; border: 1px solid var(--fvr-border); background: #fff; color: var(--fvr-muted);
+  font: inherit; font-size: .85rem; font-weight: 700; letter-spacing: .04em; line-height: 1;
+  padding: .5rem .9rem; margin: 0; cursor: pointer; min-height: 0; box-shadow: none; text-transform: none;
+}
+.fvr-lang button:first-child { border-radius: 999px 0 0 999px; }
+.fvr-lang button:last-child { border-radius: 0 999px 999px 0; border-left: 0; }
+.fvr-lang button[aria-pressed="true"] { background: var(--fvr-accent); border-color: var(--fvr-accent); color: #fff; }
+.fvr-lang button:focus-visible { outline: 2px solid var(--fvr-accent); outline-offset: 2px; }

@@ -50,3 +50,4 @@
 .fvr-close legend { font-weight: 600; padding: 0 4px; }
 .fvr-close .fvr-check { gap: 6px; flex-wrap: wrap; }
 .fvr-close select, .fvr-close input[type=number] { width: auto !important; display: inline-block !important; margin: 0 !important; }
+.fvr-table input.fvr-en { margin-top: 4px; background: #f6f7f7; font-size: 12px; }

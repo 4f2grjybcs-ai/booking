@@ -62,7 +62,7 @@ function fvr_now(): string
 function fvr_active_flights(): array
 {
     global $wpdb;
-    return $wpdb->get_results('SELECT id, name, description, duration, price FROM ' . fvr_table('flights')
+    return $wpdb->get_results('SELECT id, name, description, duration, name_en, description_en, duration_en, price FROM ' . fvr_table('flights')
         . ' WHERE active = 1 ORDER BY sort_order, id', ARRAY_A);
 }
 
@@ -96,14 +96,30 @@ function fvr_booking_cutoff(): string
 }
 
 // Règle de fermeture en clair : « jusqu'à la veille à 18h00 », « jusqu'à 24 h avant le vol »…
-function fvr_booking_rule_text(): string
+function fvr_booking_rule_text(string $lang = 'fr'): string
 {
     $s = fvr_settings();
     if ($s['close_mode'] === 'eve') {
-        return 'jusqu\'à la veille à ' . str_replace(':', 'h', $s['close_time']);
+        return $lang === 'en' ? 'until ' . $s['close_time'] . ' the day before'
+            : 'jusqu\'à la veille à ' . str_replace(':', 'h', $s['close_time']);
     }
     $h = (int) $s['min_hours_before'];
-    return $h ? 'jusqu\'à ' . $h . ' h avant le vol' : '';
+    if (!$h) {
+        return '';
+    }
+    return $lang === 'en' ? 'up to ' . $h . ' hours before the flight' : 'jusqu\'à ' . $h . ' h avant le vol';
+}
+
+// Langue du client (page de réservation et e-mails) : 'fr' ou 'en'
+function fvr_lang($lang): string
+{
+    return $lang === 'en' ? 'en' : 'fr';
+}
+
+// Texte selon la langue du client
+function fvr_t(string $lang, string $fr, string $en): string
+{
+    return $lang === 'en' ? $en : $fr;
 }
 
 /**
@@ -188,19 +204,21 @@ function fvr_create_booking(array $in)
     $phone   = sanitize_text_field($in['phone'] ?? '');
     $weights = mb_substr(sanitize_text_field($in['weights'] ?? ''), 0, 200);
     $message = mb_substr(sanitize_textarea_field($in['message'] ?? ''), 0, 2000);
+    $lang    = fvr_lang($in['lang'] ?? 'fr');
+    $t = function ($fr, $en) use ($lang) { return fvr_t($lang, $fr, $en); };
 
     $errors = [];
-    if (!fvr_valid_date($date)) $errors[] = 'Date invalide.';
-    if ($pax < 1 || $pax > 20) $errors[] = 'Nombre de passagers invalide.';
-    if (mb_strlen($name) < 2 || mb_strlen($name) > 100) $errors[] = 'Nom requis.';
-    if (!is_email($email)) $errors[] = 'E-mail invalide.';
-    if (!preg_match('/^[0-9 +().\-]{6,25}$/', $phone)) $errors[] = 'Téléphone invalide.';
-    if (empty($in['accept'])) $errors[] = 'Veuillez accepter les conditions.';
-    if (fvr_terms_html() !== '' && empty($in['terms'])) $errors[] = 'Veuillez accepter les conditions générales.';
+    if (!fvr_valid_date($date)) $errors[] = $t('Date invalide.', 'Invalid date.');
+    if ($pax < 1 || $pax > 20) $errors[] = $t('Nombre de passagers invalide.', 'Invalid number of passengers.');
+    if (mb_strlen($name) < 2 || mb_strlen($name) > 100) $errors[] = $t('Nom requis.', 'Name required.');
+    if (!is_email($email)) $errors[] = $t('E-mail invalide.', 'Invalid e-mail address.');
+    if (!preg_match('/^[0-9 +().\-]{6,25}$/', $phone)) $errors[] = $t('Téléphone invalide.', 'Invalid phone number.');
+    if (empty($in['accept'])) $errors[] = $t('Veuillez accepter les conditions.', 'Please accept the conditions.');
+    if (fvr_terms_html() !== '' && empty($in['terms'])) $errors[] = $t('Veuillez accepter les conditions générales.', 'Please accept the terms and conditions.');
 
     $flight = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . fvr_table('flights') . ' WHERE id = %d AND active = 1',
         (int) ($in['flight_id'] ?? 0)), ARRAY_A);
-    if (!$flight) $errors[] = 'Type de vol invalide.';
+    if (!$flight) $errors[] = $t('Type de vol invalide.', 'Invalid flight type.');
 
     if ($errors) {
         return new WP_Error('invalid', implode(' ', $errors), ['status' => 422]);
@@ -215,11 +233,12 @@ function fvr_create_booking(array $in)
     }
     if (!$slot) {
         fvr_lock(false);
-        return new WP_Error('unavailable', "Ce créneau n'est pas disponible.", ['status' => 409]);
+        return new WP_Error('unavailable', $t("Ce créneau n'est pas disponible.", 'This time slot is no longer available.'), ['status' => 409]);
     }
     if ($slot['remaining'] < $pax) {
         fvr_lock(false);
-        return new WP_Error('full', "Il ne reste que {$slot['remaining']} place(s) sur ce créneau.", ['status' => 409]);
+        return new WP_Error('full', $t("Il ne reste que {$slot['remaining']} place(s) sur ce créneau.",
+            "Only {$slot['remaining']} place(s) left at this time."), ['status' => 409]);
     }
 
     $ref = fvr_generate_reference();
@@ -227,7 +246,7 @@ function fvr_create_booking(array $in)
     $ok = $wpdb->insert(fvr_table('bookings'), [
         'reference' => $ref, 'date' => $date, 'time' => $time, 'flight_id' => $flight['id'],
         'flight_name' => $flight['name'], 'price' => $total, 'passengers' => $pax, 'name' => $name,
-        'email' => $email, 'phone' => $phone, 'weights' => $weights, 'message' => $message,
+        'email' => $email, 'phone' => $phone, 'weights' => $weights, 'message' => $message, 'lang' => $lang,
         // Confirmation immédiate (réglable) : le client clique, c'est réservé
         'status' => fvr_settings()['auto_confirm'] ? 'confirmed' : 'pending', 'admin_notes' => '', 'created_at' => fvr_now(), 'updated_at' => fvr_now(),
     ]);
@@ -238,7 +257,7 @@ function fvr_create_booking(array $in)
     }
     fvr_lock(false);
     if (!$ok) {
-        return new WP_Error('db', 'Erreur serveur, veuillez réessayer.', ['status' => 500]);
+        return new WP_Error('db', $t('Erreur serveur, veuillez réessayer.', 'Server error, please try again.'), ['status' => 500]);
     }
 
     fvr_send_booking_emails($bookingId);
@@ -310,8 +329,11 @@ function fvr_time_choices(string $current = ''): array
     return $list;
 }
 
-function fvr_format_date(string $date): string
+function fvr_format_date(string $date, string $lang = 'fr'): string
 {
+    if ($lang === 'en') {
+        return gmdate('l j F Y', strtotime($date . ' 12:00:00'));
+    }
     $days = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
     $months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
                'août', 'septembre', 'octobre', 'novembre', 'décembre'];

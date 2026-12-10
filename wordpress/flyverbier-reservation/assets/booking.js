@@ -18,7 +18,11 @@
   var TEXT = {
     fr: {
       step1: 'Type de vol', loading: 'Chargement…', step2: 'Date, heure et passagers', date: 'Date', pax: 'Nombre de passagers',
-      pickDate: 'Choisissez une date pour voir les horaires disponibles.', step3: 'Vos coordonnées', name: 'Nom et prénom',
+      pickDate: 'Choisissez une date pour voir les horaires disponibles.',
+      calHint: 'Les jours en vert ont encore des places : touchez un jour pour voir les horaires.',
+      calErr: 'Impossible de charger les disponibilités.', prevMonth: 'Mois précédent', nextMonth: 'Mois suivant',
+      legendFree: 'places libres', legendNone: 'complet / pas de vol', noMonth: 'Plus de place ce mois-ci, voyez le mois suivant.',
+      timesFor: 'Horaires du', plShort: 'pl.', step3: 'Vos coordonnées', name: 'Nom et prénom',
       phone: 'Téléphone', email: 'E-mail', weights: 'Poids des passagers (kg)', weightsPh: 'ex. 75, 62', message: 'Message (facultatif)',
       messagePh: 'Occasion spéciale, bon cadeau, questions…',
       accept: 'Je confirme que les passagers sont en bonne santé et j\'accepte que le vol puisse être déplacé ou annulé en raison de la météo.',
@@ -34,7 +38,11 @@
     },
     en: {
       step1: 'Flight type', loading: 'Loading…', step2: 'Date, time and passengers', date: 'Date', pax: 'Number of passengers',
-      pickDate: 'Choose a date to see the available times.', step3: 'Your details', name: 'Full name',
+      pickDate: 'Choose a date to see the available times.',
+      calHint: 'Green days still have places: tap a day to see the times.',
+      calErr: 'Unable to load availability.', prevMonth: 'Previous month', nextMonth: 'Next month',
+      legendFree: 'places available', legendNone: 'full / no flights', noMonth: 'No places left this month, see next month.',
+      timesFor: 'Times on', plShort: 'pl.', step3: 'Your details', name: 'Full name',
       phone: 'Phone', email: 'E-mail', weights: 'Passengers\' weight (kg)', weightsPh: 'e.g. 75, 62', message: 'Message (optional)',
       messagePh: 'Special occasion, gift voucher, questions…',
       accept: 'I confirm that the passengers are in good health and I accept that the flight may be moved or cancelled due to the weather.',
@@ -70,12 +78,14 @@
       if (!deadlineEl) {
         deadlineEl = document.createElement('p');
         deadlineEl.className = 'fvr-muted fvr-deadline';
-        slotsEl.parentNode.insertBefore(deadlineEl, slotsEl);
+        var hint = root.querySelector('.fvr-cal-hint');
+        hint.parentNode.insertBefore(deadlineEl, hint);
       }
       deadlineEl.textContent = t('deadline').replace('{rule}', rule);
     }
     if (!submitBtn.disabled) submitBtn.textContent = t('submit');
     renderFlights();
+    renderCal();
     renderSlots();
     if (errorEl.textContent && !errorEl.hidden) errorEl.hidden = true;
   }
@@ -144,23 +154,25 @@
 
   function renderSlots() {
     var pax = parseInt(paxEl.value, 10);
+    slotsEl.hidden = !dateEl.value;
     if (!dateEl.value) return;
+    var head = '<p class="fvr-slots-head">' + esc(t('timesFor')) + ' ' + esc(longDate(dateEl.value)) + '</p>';
     if (state.slotsError) {
-      slotsEl.innerHTML = '<p class="fvr-error">' + esc(state.slotsError) + '</p>';
+      slotsEl.innerHTML = head + '<p class="fvr-error">' + esc(state.slotsError) + '</p>';
       return;
     }
     if (state.slots === null) {
-      slotsEl.innerHTML = '<p class="fvr-muted">' + esc(t('loadingSlots')) + '</p>';
+      slotsEl.innerHTML = head + '<p class="fvr-muted">' + esc(t('loadingSlots')) + '</p>';
       return;
     }
     if (!state.slots.length) {
-      slotsEl.innerHTML = '<p class="fvr-muted">' + esc(t('noSlots')) + '</p>';
+      slotsEl.innerHTML = head + '<p class="fvr-muted">' + esc(t('noSlots')) + '</p>';
       state.time = null;
       updateSummary();
       return;
     }
     var stillValid = false;
-    slotsEl.innerHTML = state.slots.map(function (s) {
+    slotsEl.innerHTML = head + state.slots.map(function (s) {
       var ok = s.remaining >= pax;
       if (ok && s.time === state.time) stillValid = true;
       var label = s.remaining === 0 ? t('full') : s.remaining + ' ' + (s.remaining > 1 ? t('places') : t('place'));
@@ -179,14 +191,21 @@
     state.slotsError = '';
     updateSummary();
     if (!dateEl.value) return;
+    var date = dateEl.value;
+    if (cal.days[date]) state.slots = cal.days[date];
     renderSlots();
-    fetch(api('availability', { date: dateEl.value }), { cache: 'no-store' })
+    // Rafraîchit le jour choisi (les places ont pu changer depuis l'affichage du calendrier)
+    fetch(api('availability', { date: date }), { cache: 'no-store' })
       .then(getJSON)
       .then(function (data) {
-        state.slots = data.slots || [];
+        cal.days[date] = data.slots || [];
+        renderCal();
+        if (dateEl.value !== date) return;
+        state.slots = cal.days[date];
         renderSlots();
       })
       .catch(function (err) {
+        if (dateEl.value !== date || state.slots) return;
         state.slotsError = err.message || t('slotsErr');
         renderSlots();
       });
@@ -198,8 +217,7 @@
       summaryEl.hidden = true;
       return;
     }
-    var d = new Date(dateEl.value + 'T12:00:00');
-    var dateTxt = d.toLocaleDateString(t('locale'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    var dateTxt = longDate(dateEl.value);
     summaryEl.innerHTML = '<strong>' + esc(tr(state.flight, 'name')) + '</strong> · ' + esc(dateTxt) + ' ' + t('at') + ' ' + esc(state.time) +
       ' · ' + pax + ' ' + (pax > 1 ? t('passengers') : t('passenger')) +
       '<span class="fvr-total">' + t('total') + ' ' + chf(state.flight.price * pax) + '</span>';
@@ -218,8 +236,7 @@
       updateSummary();
     }
   });
-  dateEl.addEventListener('change', loadSlots);
-  paxEl.addEventListener('change', renderSlots);
+  paxEl.addEventListener('change', function () { renderCal(); renderSlots(); });
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -249,6 +266,8 @@
       })
       .catch(function (err) {
         showError(err.message || t('errGeneric'));
+        cal.loaded = {};
+        renderCal();
         loadSlots();
       })
       .finally(function () {
@@ -268,13 +287,109 @@
     dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
   }
 
-  // Dates possibles : d'aujourd'hui (heure suisse du site) à +maxDays jours
-  // Fermeture des réservations (la veille à une heure donnée, ou X h avant) : pas de date plus proche
-  dateEl.min = fvrConfig.minDate && fvrConfig.minDate > fvrConfig.today ? fvrConfig.minDate : fvrConfig.today;
-  var max = new Date(fvrConfig.today + 'T12:00:00');
-  max.setDate(max.getDate() + fvrConfig.maxDays);
-  dateEl.max = max.toISOString().slice(0, 10);
-  if (fvrConfig.maxDate && fvrConfig.maxDate < dateEl.max) dateEl.max = fvrConfig.maxDate;
+  // ---------- Calendrier : les jours avec des places libres sont visibles directement ----------
+  // Dates possibles : d'aujourd'hui (heure suisse du site) à +maxDays jours, après la fermeture des réservations
+  function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function addDays(s, n) { var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); }
+  function longDate(s) {
+    return new Date(s + 'T12:00:00').toLocaleDateString(t('locale'), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+  var calEl = root.querySelector('.fvr-cal');
+  var minDate = fvrConfig.minDate && fvrConfig.minDate > fvrConfig.today ? fvrConfig.minDate : fvrConfig.today;
+  var maxDate = addDays(fvrConfig.today, fvrConfig.maxDays);
+  if (fvrConfig.maxDate && fvrConfig.maxDate < maxDate) maxDate = fvrConfig.maxDate;
+  var cal = { month: minDate.slice(0, 7), days: {}, loaded: {}, loading: {}, error: false, auto: true };
+
+  function monthBounds(m) {
+    var d = new Date(m + '-01T12:00:00');
+    var last = new Date(d.getFullYear(), d.getMonth() + 1, 0, 12);
+    return { first: m + '-01', last: iso(last), start: d };
+  }
+  function shiftMonth(m, n) { var d = new Date(m + '-01T12:00:00'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); }
+  function freeFor(date) {
+    var pax = parseInt(paxEl.value, 10), best = 0, ok = false;
+    (cal.days[date] || []).forEach(function (s) { if (s.remaining > best) best = s.remaining; if (s.remaining >= pax) ok = true; });
+    return { ok: ok, best: best };
+  }
+
+  function loadMonth(m) {
+    if (cal.loaded[m] || cal.loading[m]) return;
+    var b = monthBounds(m);
+    var from = b.first < minDate ? minDate : b.first, to = b.last > maxDate ? maxDate : b.last;
+    if (from > to) { cal.loaded[m] = true; return; }
+    cal.loading[m] = true;
+    fetch(api('availability-range', { from: from, to: to }), { cache: 'no-store' })
+      .then(getJSON)
+      .then(function (data) {
+        Object.keys(data.days || {}).forEach(function (d) { cal.days[d] = data.days[d]; });
+        cal.loaded[m] = true;
+        cal.error = false;
+        // Au premier affichage : passe au mois suivant s'il n'y a plus de place ce mois-ci
+        if (cal.auto && m === cal.month) {
+          var any = Object.keys(data.days || {}).some(function (d) { return freeFor(d).ok; });
+          var next = shiftMonth(m, 1);
+          if (!any && next + '-01' <= maxDate && next <= shiftMonth(minDate.slice(0, 7), 3)) { cal.month = next; loadMonth(next); }
+          else cal.auto = false;
+        }
+      })
+      .catch(function () { cal.error = true; cal.loaded[m] = true; cal.auto = false; })
+      .finally(function () { cal.loading[m] = false; renderCal(); });
+  }
+
+  function renderCal() {
+    var m = cal.month, b = monthBounds(m);
+    var title = b.start.toLocaleDateString(t('locale'), { month: 'long', year: 'numeric' });
+    var canPrev = m > minDate.slice(0, 7), canNext = shiftMonth(m, 1) + '-01' <= maxDate;
+    var html = '<div class="fvr-cal-head">' +
+      '<button type="button" class="fvr-cal-nav" data-nav="-1" aria-label="' + esc(t('prevMonth')) + '"' + (canPrev ? '' : ' disabled') + '>‹</button>' +
+      '<strong>' + esc(title.charAt(0).toUpperCase() + title.slice(1)) + '</strong>' +
+      '<button type="button" class="fvr-cal-nav" data-nav="1" aria-label="' + esc(t('nextMonth')) + '"' + (canNext ? '' : ' disabled') + '>›</button></div>';
+    html += '<div class="fvr-cal-grid">';
+    // En-têtes lundi → dimanche
+    for (var w = 0; w < 7; w++) {
+      var wd = new Date(2024, 0, 1 + w, 12); // 1er janvier 2024 = lundi
+      html += '<span class="fvr-cal-wd">' + esc(wd.toLocaleDateString(t('locale'), { weekday: 'short' }).replace('.', '')) + '</span>';
+    }
+    var lead = (b.start.getDay() + 6) % 7;
+    for (var i = 0; i < lead; i++) html += '<span></span>';
+    var loading = !cal.loaded[m], anyFree = false;
+    for (var d = b.first; d <= b.last; d = addDays(d, 1)) {
+      var num = parseInt(d.slice(8), 10);
+      var inRange = d >= minDate && d <= maxDate;
+      var f = freeFor(d), cls = 'fvr-day', extra = '';
+      if (!inRange) cls += ' fvr-day-out';
+      else if (loading) cls += ' fvr-day-wait';
+      else if (f.ok) { cls += ' fvr-day-free'; anyFree = true; extra = '<small>' + f.best + ' ' + esc(t('plShort')) + '</small>'; }
+      else cls += ' fvr-day-none';
+      if (d === dateEl.value) cls += ' fvr-day-sel';
+      var clickable = inRange && !loading && f.ok;
+      html += '<button type="button" class="' + cls + '" data-day="' + d + '"' + (clickable ? '' : ' disabled') +
+        (d === dateEl.value ? ' aria-pressed="true"' : '') + '><span>' + num + '</span>' + extra + '</button>';
+    }
+    html += '</div>';
+    html += '<div class="fvr-cal-legend"><span><i class="fvr-dot-free"></i>' + esc(t('legendFree')) + '</span>' +
+      '<span><i class="fvr-dot-none"></i>' + esc(t('legendNone')) + '</span></div>';
+    if (cal.error) html += '<p class="fvr-error">' + esc(t('calErr')) + '</p>';
+    else if (!loading && !anyFree && canNext) html += '<p class="fvr-muted fvr-cal-note">' + esc(t('noMonth')) + '</p>';
+    calEl.innerHTML = html;
+    loadMonth(m);
+  }
+
+  calEl.addEventListener('click', function (e) {
+    var nav = e.target.closest('[data-nav]');
+    if (nav && !nav.disabled) {
+      cal.auto = false;
+      cal.month = shiftMonth(cal.month, parseInt(nav.getAttribute('data-nav'), 10));
+      renderCal();
+      return;
+    }
+    var day = e.target.closest('[data-day]');
+    if (!day || day.disabled) return;
+    dateEl.value = day.getAttribute('data-day');
+    renderCal();
+    loadSlots();
+    if (slotsEl.getBoundingClientRect().top > window.innerHeight - 80) slotsEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 
   applyLang();
 

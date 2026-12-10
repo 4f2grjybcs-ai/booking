@@ -124,3 +124,38 @@
 .fvr-lang button:last-child { border-radius: 0 999px 999px 0; border-left: 0; }
 .fvr-lang button[aria-pressed="true"] { background: var(--fvr-accent); border-color: var(--fvr-accent); color: #fff; }
 .fvr-lang button:focus-visible { outline: 2px solid var(--fvr-accent); outline-offset: 2px; }
+
+/* Calendrier des disponibilités (v1.17) */
+.fvr-pax-row { max-width: 260px; margin-bottom: 1rem !important; }
+.fvr-cal-hint { font-size: .92rem; margin: 0 0 .6rem; }
+.fvr-cal { border: 1px solid var(--fvr-border); border-radius: 10px; padding: .75rem; margin-bottom: 1rem; }
+.fvr-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .5rem; }
+.fvr-cal-head strong { font-size: 1.05rem; }
+.fvr-booking .fvr-cal-nav {
+  appearance: none; width: 2.4rem; height: 2.4rem; padding: 0; margin: 0; min-height: 0;
+  border: 1px solid var(--fvr-border); border-radius: 50%; background: #fff; color: var(--fvr-text);
+  font: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; box-shadow: none;
+}
+.fvr-booking .fvr-cal-nav:disabled { opacity: .3; cursor: default; }
+.fvr-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.fvr-cal-wd { text-align: center; font-size: .75rem; font-weight: 600; color: var(--fvr-muted); text-transform: capitalize; padding-bottom: 2px; }
+.fvr-booking .fvr-day {
+  appearance: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 3rem; padding: 2px 0; margin: 0; border: 1px solid transparent; border-radius: 8px;
+  background: #f2f4f7; color: #9aa4b2; font: inherit; font-size: .95rem; line-height: 1.1; cursor: default; box-shadow: none; text-transform: none;
+}
+.fvr-booking .fvr-day small { font-size: .68rem; font-weight: 600; margin-top: 2px; }
+.fvr-booking .fvr-day-out { background: transparent; color: #c4cad3; }
+.fvr-booking .fvr-day-wait { background: #f6f7f9; color: #b5bdc8; }
+.fvr-booking .fvr-day-none { text-decoration: line-through; text-decoration-color: #c4cad3; }
+.fvr-booking .fvr-day-free { background: #e3f5e8; border-color: #9fd8b0; color: #135e29; font-weight: 700; cursor: pointer; }
+.fvr-booking .fvr-day-free:hover { border-color: var(--fvr-ok); }
+.fvr-booking .fvr-day-sel, .fvr-booking .fvr-day-sel:hover { background: var(--fvr-accent); border-color: var(--fvr-accent); color: #fff; }
+.fvr-booking .fvr-day:focus-visible { outline: 2px solid var(--fvr-accent); outline-offset: 2px; }
+.fvr-cal-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin-top: .6rem; font-size: .8rem; color: var(--fvr-muted); }
+.fvr-cal-legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
+.fvr-dot-free { background: #e3f5e8; border: 1px solid #9fd8b0; }
+.fvr-dot-none { background: #f2f4f7; border: 1px solid #dde1e7; }
+.fvr-cal .fvr-error, .fvr-cal-note { margin: .5rem 0 0; font-size: .9rem; }
+.fvr-slots-head { grid-column: 1 / -1; margin: 0; font-weight: 700; }
+.fvr-slots-head::first-letter { text-transform: uppercase; }

@@ -34,17 +34,15 @@ add_shortcode('reservation_parapente', function () {
 
         <section class="fvr-step">
           <h3><span class="fvr-num">2</span> <span data-t="step2">Date, heure et passagers</span></h3>
-          <div class="fvr-row">
-            <label><span data-t="date">Date</span>
-              <input type="date" name="date" class="fvr-date" required>
-            </label>
-            <label><span data-t="pax">Nombre de passagers</span>
-              <select name="passengers" class="fvr-pax">
-                <?php for ($i = 1; $i <= 8; $i++): ?><option><?php echo $i; ?></option><?php endfor; ?>
-              </select>
-            </label>
-          </div>
-          <div class="fvr-slots"><p class="fvr-muted" data-t="pickDate">Choisissez une date pour voir les horaires disponibles.</p></div>
+          <label class="fvr-pax-row"><span data-t="pax">Nombre de passagers</span>
+            <select name="passengers" class="fvr-pax">
+              <?php for ($i = 1; $i <= 8; $i++): ?><option><?php echo $i; ?></option><?php endfor; ?>
+            </select>
+          </label>
+          <input type="hidden" name="date" class="fvr-date">
+          <p class="fvr-muted fvr-cal-hint" data-t="calHint">Les jours en vert ont encore des places : touchez un jour pour voir les horaires.</p>
+          <div class="fvr-cal" aria-live="polite"><p class="fvr-muted" data-t="loading">Chargement…</p></div>
+          <div class="fvr-slots" hidden></div>
         </section>
 
         <section class="fvr-step">

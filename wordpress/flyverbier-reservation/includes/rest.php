@@ -28,6 +28,28 @@ add_action('rest_api_init', function () {
         },
     ]);
 
+    // Disponibilités de plusieurs jours d'un coup (calendrier du formulaire) : {date: [{time, remaining}]}
+    register_rest_route('fvr/v1', '/availability-range', [
+        'methods'             => 'GET',
+        'permission_callback' => '__return_true',
+        'callback'            => function (WP_REST_Request $req) {
+            $from = (string) $req->get_param('from');
+            $to = (string) $req->get_param('to');
+            if (!fvr_valid_date($from) || !fvr_valid_date($to) || $to < $from) {
+                return new WP_Error('invalid', 'Dates invalides', ['status' => 400]);
+            }
+            $first = max($from, fvr_today());
+            $last = min($to, fvr_booking_last_day(), gmdate('Y-m-d', strtotime($from . ' 12:00:00 +62 days')));
+            $days = [];
+            for ($d = $first; $d <= $last; $d = gmdate('Y-m-d', strtotime($d . ' 12:00:00 +1 day'))) {
+                $days[$d] = fvr_availability($d);
+            }
+            $res = rest_ensure_response(['from' => $from, 'to' => $to, 'days' => (object) $days]);
+            $res->header('Cache-Control', 'no-store');
+            return $res;
+        },
+    ]);
+
     register_rest_route('fvr/v1', '/book', [
         'methods'             => 'POST',
         'permission_callback' => '__return_true',

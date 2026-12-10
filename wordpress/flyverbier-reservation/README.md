@@ -8,3 +8,4 @@
   et passe tout seul au mois suivant s'il n'y a plus de place dans le mois en cours.
 - Un toucher sur un jour vert affiche directement ses horaires.
 - Nouvelle route `GET fvr/v1/availability-range?from=…&to=…` (62 jours max).
+- v1.17.1 : écriture plus grande (18 px) et texte gris plus foncé sur la page de réservation.

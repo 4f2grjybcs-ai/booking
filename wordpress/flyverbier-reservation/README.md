@@ -17,3 +17,16 @@
 - Si le téléphone exige un toucher, une bannière rouge « Notifications coupées – Réactiver » apparaît.
 - Le service worker se réabonne aussi seul (`pushsubscriptionchange`).
 - Si le pilote a désactivé lui-même les notifications, rien n'est réactivé.
+
+## v1.19 – Statistiques + lien de réservation à envoyer au client
+
+- **Réservations → Statistiques** : par année ou par mois (date du vol) – réservations, passagers,
+  chiffre d'affaires, annulations (nombre, %, CHF perdus), délai moyen de réservation, en ligne / par vous,
+  part en anglais ; tableau **par pilote** (vols effectués, à venir, annulés, part, CA, jours d'absence) ;
+  par mois, par type de vol, jours et horaires les plus demandés ; export CSV (Excel).
+- Nouvelles colonnes : `source` (online / admin), `cancelled_at`, `link_key`.
+- **Lien unique par réservation** `/?fvr_resa=CLÉ` : page client (FR/EN) avec détails, infos pratiques,
+  ajout à l'agenda (.ics), boutons WhatsApp / appel si « Votre téléphone / WhatsApp » est rempli dans Paramètres.
+- Agenda : après création d'une réservation, fenêtre « Envoyer au client » (WhatsApp avec message prêt,
+  SMS, copier le lien, voir la page) ; aussi dans chaque réservation et dans la fiche du back office.
+- Route `GET fvr/v1/admin/booking/{id}/share`.

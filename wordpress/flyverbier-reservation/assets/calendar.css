@@ -566,3 +566,15 @@ body.fvr-cal-page .g-app { height: 100vh; height: 100dvh; }
 .g-pushwarn .g-pw-x { background: none; color: #8c1d18; padding: 6px; display: inline-flex; }
 .g-pushwarn .g-pw-x .g-ic { width: 18px; height: 18px; }
 @media (min-width: 761px) { .g-pushwarn { bottom: 24px; } }
+
+/* Envoyer la réservation au client (v1.19) */
+.g-share { margin: 6px 0 14px 40px; padding: 12px 14px; border: 1px solid #c6e7cf; background: #f1faf3; border-radius: 12px; }
+.g-share-title { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #135e29; margin-bottom: 10px; }
+.g-share-title .g-ic { width: 20px; height: 20px; }
+.g-share-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-share-wa { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; background: #25d366; color: #fff !important; font-weight: 600; text-decoration: none; }
+.g-share-wa .g-ic { width: 18px; height: 18px; }
+.g-share .g-muted { margin: 8px 0 0; }
+.g-share-wait { margin: 0 0 12px 40px; }
+.g-sheet-details .g-share { margin-left: 0; }
+.g-share-done { margin-top: 12px; }

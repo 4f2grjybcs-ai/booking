@@ -42,7 +42,9 @@
     belloff: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/><path d="M4 4l16 16"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     sms: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',
-    wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c.3 2.3 2.2 4.2 4.5 4.5l1-1.2 2 .8-.3 1.6c-3.6.4-7.4-3.4-7-7L10.8 8l.8 2z"/>'
+    wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c.3 2.3 2.2 4.2 4.5 4.5l1-1.2 2 .8-.3 1.6c-3.6.4-7.4-3.4-7-7L10.8 8l.8 2z"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    ext: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'
   };
   function icon(name, cls) {
     return '<svg class="g-ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + '</svg>';
@@ -850,6 +852,7 @@
       '<div class="g-frow">' + icon('phone') + '<div class="g-fcol"><input type="tel" name="phone" placeholder="Téléphone" value="' + esc(b.phone) + '"></div></div>' +
       '<div class="g-frow">' + icon('mail') + '<div class="g-fcol"><input type="email" name="email" placeholder="E-mail" value="' + esc(b.email) + '"></div></div>' +
       '<div class="g-contact-slot"></div>' +
+      (isNew ? '' : '<div class="g-share-slot"></div>') +
       '<div class="g-frow">' + icon('scale') + '<div class="g-fcol"><input type="text" name="weights" placeholder="Poids des passagers (kg)" value="' + esc(b.weights) + '"></div></div>' +
       '<div class="g-frow">' + icon('chat') + '<div class="g-fcol"><textarea name="message" rows="2" placeholder="Message du client">' + esc(b.message) + '</textarea></div></div>' +
       '<div class="g-frow">' + icon('note') + '<div class="g-fcol"><textarea name="admin_notes" rows="2" placeholder="Notes internes (paiement, matériel…) – visibles par les pilotes">' + esc(b.admin_notes) + '</textarea></div></div>' +
@@ -868,6 +871,9 @@
       if (opt && opt.dataset.price) form.price.value = (parseFloat(opt.dataset.price) || 0) * (parseInt(form.passengers.value, 10) || 0);
     }
     function refreshContact() { contactEl.innerHTML = contactButtons(form.phone.value, form.email.value); }
+    // Lien de la réservation à envoyer au client (préparé dès l'ouverture : le lien WhatsApp s'ouvre au toucher)
+    var shareEl = form.querySelector('.g-share-slot');
+    if (shareEl) loadShare(b.id, shareEl);
 
     // Horaires du jour choisi avec places libres (en excluant cette réservation)
     // ----- Pilotes : un sélecteur par passager, proposition automatique selon l'ordre par défaut
@@ -981,9 +987,10 @@
       var btn = form.querySelector('.g-save');
       btn.disabled = true;
       btn.textContent = 'Enregistrement…';
-      save(payload).then(function () {
+      save(payload).then(function (res) {
         closeSheet(true);
-        toast(isNew ? 'Réservation créée' : 'Réservation enregistrée');
+        if (isNew && res && res.id) openShareSheet(res.id, payload.name);
+        else toast('Réservation enregistrée');
         if (payload.date < range()[0] || payload.date > range()[1]) { state.anchor = payload.date; load(); }
         refreshDays([b.date, payload.date]);
       }).catch(function (err) { errEl.textContent = err.message; errEl.hidden = false; btn.disabled = false; btn.textContent = 'Enregistrer'; });
@@ -1002,6 +1009,37 @@
     refreshContact();
     refreshSlots();
     if (isNew) setTimeout(function () { form.name.focus(); }, 50);
+  }
+
+  // ---------- Envoyer la réservation au client (WhatsApp, SMS, lien) ----------
+  function shareHtml(sh) {
+    return '<div class="g-share"><div class="g-share-title">' + icon('wa') + 'Envoyer la réservation au client</div><div class="g-share-btns">' +
+      (sh.phone ? '<a class="g-share-wa" href="' + esc(sh.whatsapp) + '" target="_blank" rel="noopener">' + icon('wa') + 'WhatsApp</a>' : '') +
+      (sh.sms ? '<a class="g-chipbtn" href="' + esc(sh.sms) + '">' + icon('sms') + 'SMS</a>' : '') +
+      '<button type="button" class="g-chipbtn" data-copy-link="' + esc(sh.link) + '">' + icon('link') + 'Copier le lien</button>' +
+      '<a class="g-chipbtn" href="' + esc(sh.link) + '" target="_blank" rel="noopener">' + icon('ext') + 'Voir la page</a>' +
+      '</div>' + (sh.phone ? '' : '<p class="g-muted">Ajoutez le téléphone du client pour l\'envoyer par WhatsApp.</p>') + '</div>';
+  }
+  function bindShare(el) {
+    el.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-copy-link]');
+      if (!c) return;
+      var l = c.getAttribute('data-copy-link');
+      (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(function () { toast('Lien copié'); })
+        .catch(function () { window.prompt('Copiez le lien :', l); });
+    });
+  }
+  function loadShare(id, el) {
+    el.innerHTML = '<p class="g-muted g-share-wait">Préparation du lien client…</p>';
+    bindShare(el);
+    api('admin/booking/' + id + '/share').then(function (sh) { el.innerHTML = shareHtml(sh); })
+      .catch(function () { el.innerHTML = ''; });
+  }
+  function openShareSheet(id, name) {
+    var bg = openSheet('<div class="g-sheet-bar"><button type="button" class="g-icon-btn" data-close aria-label="Fermer">' + icon('close') + '</button>' +
+      '<span class="g-sheet-title">Réservation créée ✓</span></div><div class="g-sheet-body"><p><b>' + esc(name || '') + '</b></p>' +
+      '<div class="g-share-slot"></div><button type="button" class="g-save g-share-done" data-close>Terminé</button></div>', 'g-sheet-details');
+    loadShare(id, bg.querySelector('.g-share-slot'));
   }
 
   function save(payload) {

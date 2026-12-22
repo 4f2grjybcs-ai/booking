@@ -198,7 +198,9 @@ function fvr_touch_rev(): void
 add_filter('query', function ($query) {
     global $wpdb;
     if (preg_match('/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i', $query)
-        && strpos($query, $wpdb->prefix . 'fvr_') !== false && strpos($query, $wpdb->prefix . 'fvr_push') === false) {
+        && strpos($query, $wpdb->prefix . 'fvr_') !== false && strpos($query, $wpdb->prefix . 'fvr_push') === false
+        // La création du lien client ne change rien à l'agenda
+        && !preg_match('/^\s*UPDATE\s+\S+\s+SET\s+`?link_key`?\s*=\s*\S+\s+WHERE/i', $query)) {
         fvr_touch_rev();
     }
     return $query;

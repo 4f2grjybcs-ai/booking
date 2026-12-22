@@ -15,6 +15,7 @@ add_action('admin_menu', function () {
     add_submenu_page('fvr', 'Réservations', 'Toutes les réservations', fvr_cap(), 'fvr', 'fvr_page_bookings');
     add_submenu_page('fvr', 'Nouvelle réservation', 'Ajouter', fvr_cap(), 'fvr-edit', 'fvr_page_edit');
     add_submenu_page('fvr', 'Pilotes', 'Pilotes', fvr_cap(), 'fvr-pilots', 'fvr_page_pilots');
+    add_submenu_page('fvr', 'Statistiques', 'Statistiques', fvr_cap(), 'fvr-stats', 'fvr_page_stats');
     add_submenu_page('fvr', 'Paramètres des réservations', 'Paramètres', fvr_cap(), 'fvr-settings', 'fvr_page_settings');
 });
 
@@ -77,7 +78,11 @@ add_action('admin_post_fvr', function () {
                 fvr_back($back, 'Statut invalide.', true);
             }
             $before = fvr_booking_snapshot((int) $p['id']);
-            $wpdb->update(fvr_table('bookings'), ['status' => $p['status'], 'updated_at' => fvr_now()], ['id' => (int) $p['id']]);
+            $upd = ['status' => $p['status'], 'updated_at' => fvr_now()];
+            if (($before['status'] ?? '') !== $p['status']) {
+                $upd['cancelled_at'] = $p['status'] === 'cancelled' ? fvr_now() : null;
+            }
+            $wpdb->update(fvr_table('bookings'), $upd, ['id' => (int) $p['id']]);
             fvr_notify_changes($before, fvr_booking_snapshot((int) $p['id']));
             fvr_back($back, 'Statut mis à jour.');
 
@@ -206,6 +211,7 @@ add_action('admin_post_fvr', function () {
                 'send_client_email' => empty($p['send_client_email']) ? 0 : 1,
                 'auto_confirm'      => empty($p['auto_confirm']) ? 0 : 1,
                 'ref_prefix'        => sanitize_text_field($p['ref_prefix'] ?? 'FV'),
+                'contact_phone'     => sanitize_text_field($p['contact_phone'] ?? ''),
                 'from_name'         => sanitize_text_field($p['from_name'] ?? '') ?: fvr_mail_defaults()['from_name'],
                 'from_email'        => sanitize_email($p['from_email'] ?? '') ?: fvr_mail_defaults()['from_email'],
                 'client_subject'    => sanitize_text_field($p['client_subject'] ?? ''),
@@ -416,6 +422,14 @@ function fvr_page_edit(): void
       <h1><?php echo $id ? 'Réservation ' . esc_html($b['reference']) : 'Nouvelle réservation (téléphone, sur place…)'; ?></h1>
       <?php fvr_show_flash(); ?>
       <?php if ($id): ?><p class="description">Reçue le <?php echo esc_html($b['created_at']); ?></p><?php endif; ?>
+      <?php if ($id && ($share = fvr_booking_share($id))): ?>
+        <div class="fvr-panel fvr-share">
+          <strong>Envoyer au client :</strong>
+          <?php if ($share['phone']): ?><a class="button button-primary fvr-wa" href="<?php echo esc_url($share['whatsapp']); ?>" target="_blank" rel="noopener">WhatsApp</a><?php endif; ?>
+          <button type="button" class="button" onclick="navigator.clipboard.writeText(this.dataset.l).then(()=>{this.textContent='Lien copié ✓'})" data-l="<?php echo esc_attr($share['link']); ?>">Copier le lien</button>
+          <a class="button" href="<?php echo esc_url($share['link']); ?>" target="_blank" rel="noopener">Voir la page du client</a>
+        </div>
+      <?php endif; ?>
 
       <?php echo fvr_form_open('save_booking', 'class="fvr-panel"'); ?>
         <input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
@@ -716,6 +730,8 @@ function fvr_page_settings(): void
             <label>Quand le client répond à la confirmation, la réponse arrive à
               <input type="email" name="reply_to" value="<?php echo esc_attr($s['reply_to']); ?>" placeholder="<?php echo esc_attr($s['admin_email']); ?>"></label>
             <label>Préfixe des références <input type="text" name="ref_prefix" maxlength="6" value="<?php echo esc_attr($s['ref_prefix']); ?>"></label>
+            <label>Votre téléphone / WhatsApp (affiché sur la page de réservation du client)
+              <input type="tel" name="contact_phone" value="<?php echo esc_attr($s['contact_phone'] ?? ''); ?>" placeholder="+41 79 123 45 67"></label>
           </div>
           <p class="description">Utilisez une adresse de votre domaine (ex. reservation@<?php echo esc_html(fvr_site_domain()); ?>) :
             une adresse Gmail ou autre en expéditeur finit souvent dans les spams.</p>

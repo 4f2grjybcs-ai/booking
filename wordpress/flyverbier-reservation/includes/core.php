@@ -22,6 +22,7 @@ function fvr_default_settings(): array
         'close_mode'        => 'eve',   // 'eve' = fermé la veille à close_time ; 'hours' = min_hours_before heures avant
         'close_time'        => '18:00',
         'min_hours_before'  => 24,
+        'contact_phone'     => '',
     ] + fvr_mail_defaults();
 }
 
@@ -247,6 +248,7 @@ function fvr_create_booking(array $in)
         'reference' => $ref, 'date' => $date, 'time' => $time, 'flight_id' => $flight['id'],
         'flight_name' => $flight['name'], 'price' => $total, 'passengers' => $pax, 'name' => $name,
         'email' => $email, 'phone' => $phone, 'weights' => $weights, 'message' => $message, 'lang' => $lang,
+        'source' => 'online',
         // Confirmation immédiate (réglable) : le client clique, c'est réservé
         'status' => fvr_settings()['auto_confirm'] ? 'confirmed' : 'pending', 'admin_notes' => '', 'created_at' => fvr_now(), 'updated_at' => fvr_now(),
     ]);
@@ -297,6 +299,12 @@ function fvr_save_booking(array $p, int $id = 0)
         'message' => sanitize_textarea_field($p['message'] ?? ''), 'status' => $status,
         'admin_notes' => sanitize_textarea_field($p['admin_notes'] ?? ''), 'updated_at' => fvr_now(),
     ];
+    // Date d'annulation (statistiques)
+    if ($status === 'cancelled' && ($existing['status'] ?? '') !== 'cancelled') {
+        $data['cancelled_at'] = fvr_now();
+    } elseif ($status !== 'cancelled' && $existing) {
+        $data['cancelled_at'] = null;
+    }
     if ($id) {
         $before = fvr_booking_snapshot($id);
         $wpdb->update(fvr_table('bookings'), $data, ['id' => $id]);
@@ -306,6 +314,7 @@ function fvr_save_booking(array $p, int $id = 0)
     }
     $data['reference'] = fvr_generate_reference();
     $data['created_at'] = fvr_now();
+    $data['source'] = 'admin';
     if (!$wpdb->insert(fvr_table('bookings'), $data)) {
         return new WP_Error('db', "Erreur lors de l'enregistrement.", ['status' => 500]);
     }

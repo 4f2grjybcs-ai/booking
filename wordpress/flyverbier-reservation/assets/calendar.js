@@ -1523,10 +1523,77 @@
         return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(C.push.key) });
       });
     }).then(function (sub) {
-      return api('pilot/push', null, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
+      pushPref(null);
+      return savePushSub(sub);
     });
   }
+  // Envoie l'abonnement au site et donne au service worker l'adresse pour se réabonner seul
+  function savePushSub(sub) {
+    var url = C.api + 'pilot/push' + (C.api.indexOf('?') === -1 ? '?' : '&') + 'token=' + encodeURIComponent(C.token);
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'fvr-push-url', url: url, key: C.push.key });
+    else navigator.serviceWorker.getRegistration(C.push.scope).then(function (reg) {
+      var w = reg && (reg.active || reg.waiting || reg.installing);
+      if (w) w.postMessage({ type: 'fvr-push-url', url: url, key: C.push.key });
+    });
+    return api('pilot/push', null, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub.toJSON()) });
+  }
+  // Le pilote a-t-il désactivé lui-même les notifications ? ('off' = oui ; sinon on les garde actives)
+  function pushPref(v) {
+    try { if (v === undefined) return localStorage.getItem('fvr_push_pref'); if (v === null) localStorage.removeItem('fvr_push_pref'); else localStorage.setItem('fvr_push_pref', v); } catch (e) { return null; }
+  }
+  // Notifications toujours actives : à chaque ouverture du planning, l'abonnement est vérifié et
+  // recréé sans rien demander s'il a été perdu (iPhone qui l'annule, données effacées…).
+  // Si le téléphone exige un toucher, une bannière « Réactiver » s'affiche.
+  var pushChecking = false, pushChecked = 0;
+  function ensurePush() {
+    if (!C.push || !pushSupported() || pushChecking || pushPref() === 'off') return;
+    if (Date.now() - pushChecked < 60000) return;
+    pushChecking = true;
+    pushChecked = Date.now();
+    var hadSub = false;
+    var step = Notification.permission !== 'granted' ? Promise.reject(new Error('perm')) : activeRegistration().then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        hadSub = !!sub;
+        return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(C.push.key) });
+      });
+    });
+    // Sécurité : on n'attend pas plus de 20 s une réponse du service de notifications
+    step = Promise.race([step, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, 20000); })]);
+    step.then(function (sub) {
+      return savePushSub(sub).then(function () {
+        setPushOn(true);
+        pushWarn(false);
+        if (!hadSub) toast('Notifications réactivées sur ce téléphone');
+      });
+    }).catch(function () {
+      currentSubscription().then(function (sub) {
+        setPushOn(!!sub);
+        pushWarn(!sub && Notification.permission !== 'denied' ? 'off' : (Notification.permission === 'denied' ? 'denied' : false));
+      });
+    }).then(function () { pushChecking = false; }, function () { pushChecking = false; });
+  }
+  function setPushOn(on) { if (on !== state.pushOn) { state.pushOn = on; if (state.data) render(); } }
+  var warnEl = null;
+  function pushWarn(kind) {
+    if (!kind) { if (warnEl) { warnEl.remove(); warnEl = null; } return; }
+    if (!warnEl) {
+      warnEl = document.createElement('div');
+      warnEl.className = 'g-pushwarn';
+      document.body.appendChild(warnEl);
+      warnEl.addEventListener('click', function (e) {
+        if (e.target.closest('[data-pw-close]')) { pushWarn(false); return; }
+        if (!e.target.closest('[data-pw-on]')) return;
+        if (Notification.permission === 'denied') { openPush(); return; }
+        subscribePush().then(function () { pushWarn(false); setPushOn(true); toast('Notifications réactivées'); })
+          .catch(function () { openPush(); });
+      });
+    }
+    warnEl.innerHTML = icon('belloff') + '<span>' + (kind === 'denied' ? 'Notifications bloquées sur ce téléphone' : 'Notifications coupées sur ce téléphone') + '</span>' +
+      '<button type="button" data-pw-on>' + (kind === 'denied' ? 'Aide' : 'Réactiver') + '</button>' +
+      '<button type="button" class="g-pw-x" data-pw-close aria-label="Fermer">' + icon('close') + '</button>';
+  }
   function unsubscribePush() {
+    pushPref('off');
     return currentSubscription().then(function (sub) {
       if (!sub) return;
       var endpoint = sub.endpoint;
@@ -1819,5 +1886,9 @@
   mq.addEventListener && mq.addEventListener('change', function () { state.sidebar = !mq.matches && store('sidebar') !== '0'; render(); });
 
   load();
-  if (C.push) currentSubscription().then(function (sub) { if (!!sub !== state.pushOn) { state.pushOn = !!sub; if (state.data) render(); } });
+  if (C.push) {
+    currentSubscription().then(function (sub) { setPushOn(!!sub); });
+    setTimeout(ensurePush, 2500);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) ensurePush(); });
+  }
 })();

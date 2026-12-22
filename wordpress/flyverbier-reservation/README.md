@@ -30,3 +30,4 @@
 - Agenda : après création d'une réservation, fenêtre « Envoyer au client » (WhatsApp avec message prêt,
   SMS, copier le lien, voir la page) ; aussi dans chaque réservation et dans la fiche du back office.
 - Route `GET fvr/v1/admin/booking/{id}/share`.
+- v1.19.1 : dans les infos pratiques (page client et e-mail), un lien Google Maps / Apple Plans devient un bouton « Lieu de rendez-vous », les autres liens sont cliquables.

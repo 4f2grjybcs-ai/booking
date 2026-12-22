@@ -141,12 +141,29 @@ function fvr_mail_button(string $url, string $label): string
         . 'padding:12px 22px;border-radius:24px;font-weight:bold;">' . esc_html($label) . '</a></p>';
 }
 
-function fvr_nl2p(string $text): string
+function fvr_nl2p(string $text, string $lang = 'fr'): string
 {
     $paras = preg_split("/\n{2,}/", trim($text));
-    return implode('', array_map(function ($p) {
-        return '<p style="margin:0 0 12px;">' . nl2br(esc_html($p)) . '</p>';
+    return implode('', array_map(function ($p) use ($lang) {
+        return '<p style="margin:0 0 12px;">' . fvr_linkify(nl2br(esc_html($p)), $lang) . '</p>';
     }, array_filter($paras, 'strlen')));
+}
+
+/**
+ * Liens dans un texte déjà échappé : un lien Google Maps / Apple Plans devient un bouton
+ * « Lieu de rendez-vous », les autres liens deviennent cliquables.
+ */
+function fvr_linkify(string $html, string $lang = 'fr'): string
+{
+    return preg_replace_callback('~(https?://[^\s<]+[^\s<.,;:!?)\]])~i', function ($m) use ($lang) {
+        $url = html_entity_decode($m[1], ENT_QUOTES);
+        if (preg_match('~(google\.[a-z.]+/maps|maps\.google\.|goo\.gl/maps|maps\.app\.goo\.gl|maps\.apple\.com|waze\.com|g\.page)~i', $url)) {
+            $label = $lang === 'en' ? '📍 Meeting point – open the map' : '📍 Lieu de rendez-vous – ouvrir la carte';
+            return '<a href="' . esc_url($url) . '" target="_blank" rel="noopener" class="fvr-mapbtn" style="display:inline-block;margin:6px 0;'
+                . 'background:#0b57d0;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:24px;font-weight:bold;">' . esc_html($label) . '</a>';
+        }
+        return '<a href="' . esc_url($url) . '" target="_blank" rel="noopener" style="color:#0b57d0;word-break:break-all;">' . $m[1] . '</a>';
+    }, $html);
 }
 
 function fvr_rows_text(array $rows): string
@@ -209,7 +226,7 @@ function fvr_send_client_email(array $b): bool
     $rows = fvr_client_rows($b, $lang);
     $html = fvr_nl2p($tx('client_message'))
         . fvr_mail_rows($rows)
-        . ($info ? '<h3 style="font-size:15px;margin:18px 0 8px;">' . $infoTitle . '</h3>' . fvr_nl2p($info) : '')
+        . ($info ? '<h3 style="font-size:15px;margin:18px 0 8px;">' . $infoTitle . '</h3>' . fvr_nl2p($info, $lang) : '')
         . fvr_nl2p($tx('client_signature'));
     $text = $tx('client_message') . "\n\n" . fvr_rows_text($rows)
         . ($info ? "\n" . $infoTitle . "\n" . $info . "\n" : '') . "\n" . $tx('client_signature');

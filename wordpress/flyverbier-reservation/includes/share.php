@@ -167,6 +167,7 @@ add_action('template_redirect', function () {
   dt { color: var(--m); } dd { margin: 0; font-weight: 600; text-align: right; }
   h2 { font-size: 19px; margin: 0 0 8px; }
   .info p { margin: 0 0 10px; }
+  .info .fvr-mapbtn { display: block !important; text-align: center; padding: 14px !important; border-radius: 12px !important; font-size: 17px; margin: 10px 0 !important; }
   .btns { display: grid; gap: 10px; }
   .btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 17px; border: 1px solid var(--b); color: var(--t); background: #fff; }
   .btn.p { background: var(--a); border-color: var(--a); color: #fff; } .btn.wa { background: #25d366; border-color: #25d366; color: #fff; }
@@ -182,7 +183,7 @@ add_action('template_redirect', function () {
     <dl><?php foreach ($rows as $r): ?><dt><?php echo esc_html($r[0]); ?></dt><dd><?php echo esc_html($r[1]); ?></dd><?php endforeach; ?></dl>
   </div>
   <?php if ($info !== ''): ?>
-  <div class="card info"><h2><?php echo esc_html($L('Informations pratiques', 'Practical information')); ?></h2><?php echo fvr_nl2p($info); ?></div>
+  <div class="card info"><h2><?php echo esc_html($L('Informations pratiques', 'Practical information')); ?></h2><?php echo fvr_nl2p($info, $lang); ?></div>
   <?php endif; ?>
   <div class="btns">
     <?php if ($b['status'] !== 'cancelled' && $b['date'] >= fvr_today()): ?>

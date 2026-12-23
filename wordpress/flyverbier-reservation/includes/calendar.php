@@ -90,9 +90,18 @@ function fvr_only_pilot($token): int
 // Garde uniquement les réservations où ce pilote a une place
 function fvr_filter_pilot_bookings(array $bookings, int $pilotId): array
 {
-    return $pilotId ? array_values(array_filter($bookings, function ($b) use ($pilotId) {
+    if (!$pilotId) {
+        return $bookings;
+    }
+    $mine = array_values(array_filter($bookings, function ($b) use ($pilotId) {
         return in_array($pilotId, array_map('intval', $b['pilots'] ?? []), true);
-    })) : $bookings;
+    }));
+    // Coordonnées du client masquées : le pilote ne peut pas récupérer le téléphone ni l'e-mail de vos clients
+    return array_map(function ($b) {
+        $b['phone'] = '';
+        unset($b['email']);
+        return $b;
+    }, $mine);
 }
 
 function fvr_can_view_calendar(WP_REST_Request $req): bool
@@ -131,7 +140,7 @@ function fvr_booking_view(array $b, bool $canEdit): array
 }
 
 // Recherche rapide (nom, téléphone, référence, e-mail) parmi les réservations récentes et à venir
-function fvr_search_bookings(string $q, bool $canEdit): array
+function fvr_search_bookings(string $q, bool $canEdit, bool $byPhone = true): array
 {
     global $wpdb;
     $q = trim($q);
@@ -146,7 +155,7 @@ function fvr_search_bookings(string $q, bool $canEdit): array
         $args[] = $like;
     }
     $digits = preg_replace('/\D/', '', $q);
-    if (strlen($digits) >= 3) {
+    if ($byPhone && strlen($digits) >= 3) {
         // Ignore espaces, points et tirets dans les numéros ; « 079… » retrouve aussi « +41 79… »
         $where[] = "REPLACE(REPLACE(REPLACE(phone, ' ', ''), '.', ''), '-', '') LIKE %s";
         $args[] = '%' . $wpdb->esc_like(ltrim($digits, '0')) . '%';
@@ -269,7 +278,7 @@ add_action('rest_api_init', function () {
         'methods'             => 'GET',
         'permission_callback' => 'fvr_can_view_calendar',
         'callback'            => function (WP_REST_Request $req) {
-            $res = rest_ensure_response(['bookings' => fvr_filter_pilot_bookings(fvr_search_bookings((string) $req->get_param('q'), fvr_can_edit_calendar($req)), fvr_only_pilot($req->get_param('token')))]);
+            $res = rest_ensure_response(['bookings' => fvr_filter_pilot_bookings(fvr_search_bookings((string) $req->get_param('q'), fvr_can_edit_calendar($req), !fvr_only_pilot($req->get_param('token'))), fvr_only_pilot($req->get_param('token')))]);
             $res->header('Cache-Control', 'no-store');
             return $res;
         },
@@ -448,7 +457,7 @@ function fvr_output_ics(string $token): void
         $summary = $b['name'] . ' (' . (int) $b['passengers'] . ' pax) – ' . $b['flight_name']
             . ($b['status'] === 'pending' ? ' [à confirmer]' : '');
         $desc = "Réf. {$b['reference']}\nStatut : " . ($labels[$b['status']] ?? $b['status'])
-            . "\nTéléphone : {$b['phone']}"
+            . ($pilot && isset($pilot['see_all']) && !(int) $pilot['see_all'] ? '' : "\nTéléphone : {$b['phone']}")
             . ($b['weights'] ? "\nPoids : {$b['weights']}" : '')
             . ($b['message'] ? "\nMessage : {$b['message']}" : '')
             . "\nPilotes : " . implode(', ', fvr_pilot_names($assign[(int) $b['id']] ?? [], $pilotsById))

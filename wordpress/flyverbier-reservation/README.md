@@ -44,3 +44,4 @@
 - Notification à chaque nouvelle réservation en ligne, et quand un pilote déclare ou retire une absence
   (avec le nombre de vols à réattribuer). Abonnements stockés avec `pilot_id = 0`.
 - Réactivation automatique comme pour les pilotes, une fois activées sur l'appareil.
+- v1.21.1 : pilotes « ses vols uniquement » : téléphone et e-mail des clients masqués (agenda, recherche, abonnement agenda), pas de recherche par numéro.

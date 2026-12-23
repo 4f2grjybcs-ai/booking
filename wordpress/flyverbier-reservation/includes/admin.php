@@ -837,7 +837,7 @@ function fvr_page_pilots(): void
             </div>
             <label class="fvr-check"><input type="checkbox" name="active" value="1"<?php checked($pl['active'], 1); ?>> Actif (peut être attribué, lien fonctionnel)</label>
             <label class="fvr-check"><input type="checkbox" name="see_all" value="1"<?php checked((int) ($pl['see_all'] ?? 1), 1); ?>> Peut voir <strong>tous les vols</strong> dans son agenda
-              <span class="description">(décoché : il ne voit que les vols qui lui sont attribués)</span></label>
+              <span class="description">(décoché : il ne voit que les vols qui lui sont attribués, sans le téléphone ni l'e-mail des clients)</span></label>
             <p><button class="button button-primary"><?php echo $pl['id'] ? 'Enregistrer' : 'Ajouter le pilote'; ?></button></p>
           </form>
           <?php if ($pl['id']): ?>

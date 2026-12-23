@@ -578,3 +578,11 @@ body.fvr-cal-page .g-app { height: 100vh; height: 100dvh; }
 .g-share-wait { margin: 0 0 12px 40px; }
 .g-sheet-details .g-share { margin-left: 0; }
 .g-share-done { margin-top: 12px; }
+
+/* iPhone : pas de zoom automatique en touchant un champ (police ≥ 16 px), largeur verrouillée (v1.21.2) */
+html, body.fvr-cal-page { overflow-x: hidden; max-width: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (hover: none), (max-width: 760px) {
+  .g-app input:not([type=radio]):not([type=checkbox]), .g-app select, .g-app textarea,
+  .g-sheet input:not([type=radio]):not([type=checkbox]), .g-sheet select, .g-sheet textarea,
+  .g-form input:not([type=radio]):not([type=checkbox]):not(.g-name), .g-form select, .g-form textarea { font-size: 16px !important; }
+}

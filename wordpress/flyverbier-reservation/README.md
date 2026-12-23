@@ -61,3 +61,4 @@
 - Statistiques : demandes des pilotes, montant à recevoir, colonne « Demandes · à reverser » par pilote, demandes à traiter.
 - Colonnes `requested_by`, `extra_seats` ; places libres = passagers − places extra.
 - Bannière « Notifications coupées » déplacée en haut de l'écran.
+- v1.22.1 : la demande ne parle plus d'argent (formulaire, notifications, e-mail, encadré) ; « extra » remplacé par la case « Je vole aussi ». Le montant reste calculé pour les statistiques.

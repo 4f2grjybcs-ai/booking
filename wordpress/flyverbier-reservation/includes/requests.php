@@ -140,14 +140,13 @@ add_action('rest_api_init', function () {
             }
             if ($extra && in_array((int) $pilot['id'], fvr_busy_pilots($date, $time), true)) {
                 fvr_lock(false);
-                return new WP_Error('unavailable', 'Tu voles déjà (ou tu es absent) à cette heure : impossible de voler en extra.', ['status' => 409]);
+                return new WP_Error('unavailable', 'Tu voles déjà (ou tu es absent) à cette heure : impossible de voler aussi.', ['status' => 409]);
             }
             $flightId = (int) ($p['flight_id'] ?? 0);
             $flightName = $flightId ? (string) $wpdb->get_var($wpdb->prepare('SELECT name FROM ' . fvr_table('flights') . ' WHERE id = %d', $flightId)) : '';
             $price = $n * fvr_pilot_flight_price();
-            $notes = 'Demande de ' . $pilot['name'] . ' · ' . $n . ' vol(s) par nos pilotes'
-                . ($extra ? ' + 1 vol en extra par ' . $pilot['name'] : '')
-                . ' · ' . $pilot['name'] . ' encaisse ses clients et nous doit CHF ' . number_format($price, 0, '.', "'");
+            $notes = 'Demande de ' . $pilot['name'] . ' · ' . $n . ' passager(s) avec nos pilotes'
+                . ($extra ? ' + ' . $pilot['name'] . ' vole aussi' : '');
             $ok = $wpdb->insert(fvr_table('bookings'), [
                 'reference' => fvr_generate_reference(), 'date' => $date, 'time' => $time,
                 'flight_id' => $flightName ? $flightId : null, 'flight_name' => $flightName ?: 'Vol',
@@ -170,13 +169,13 @@ add_action('rest_api_init', function () {
             if (!$ok) {
                 return new WP_Error('db', "Erreur lors de l'enregistrement.", ['status' => 500]);
             }
-            fvr_notify_admin('📝 Demande de ' . $pilot['name'], fvr_short_date($date) . ' à ' . $time . ' · ' . $name . ' · ' . $n . ' vol(s)'
-                . ($extra ? ' + 1 extra' : '') . ' · CHF ' . number_format($price, 0, '.', "'"), $date);
+            fvr_notify_admin('📝 Demande de ' . $pilot['name'], fvr_short_date($date) . ' à ' . $time . ' · ' . $name . ' · ' . $n . ' passager(s)'
+                . ($extra ? ' + ' . $pilot['name'] . ' vole aussi' : ''), $date);
             $admin = fvr_settings()['admin_email'];
             if ($admin) {
                 wp_mail($admin, '[' . wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES) . '] Demande de ' . $pilot['name'],
                     $pilot['name'] . " demande une réservation :\n\n" . fvr_format_date($date) . ' à ' . $time . "\nClient : $name\n"
-                    . "$n vol(s) par nos pilotes" . ($extra ? " + 1 vol en extra par {$pilot['name']}" : '') . "\nMontant à recevoir : CHF " . number_format($price, 0, '.', "'")
+                    . "$n passager(s) avec nos pilotes" . ($extra ? " + {$pilot['name']} vole aussi" : '')
                     . (!empty($p['message']) ? "\nMessage : " . sanitize_textarea_field($p['message']) : '')
                     . "\n\nLes places sont bloquées en attendant votre réponse.\nAccepter, refuser ou déplacer dans l'agenda : "
                     . add_query_arg(['fvr_planning' => fvr_admin_token(), 'd' => $date], home_url('/')));

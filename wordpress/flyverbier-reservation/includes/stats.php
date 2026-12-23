@@ -251,7 +251,7 @@ function fvr_page_stats(): void
         </table>
         <p class="description">1 vol = 1 passager emmené (biplace). Le chiffre d'affaires est réparti par passager.
           Annulés = places attribuées au pilote sur des réservations annulées.
-          Demandes : réservations faites par le pilote pour ses clients ; il encaisse et vous reverse le montant (son vol en extra ne compte pas).</p>
+          Demandes : réservations faites par le pilote pour ses clients ; il encaisse et vous reverse le montant (quand il vole aussi, son propre vol ne compte pas).</p>
       </div>
 
       <?php if (!$per['month']): $maxM = max(1, ...array_map(function ($m) { return $m['pax']; }, $s['months'] ?: [['pax' => 0]])); ?>

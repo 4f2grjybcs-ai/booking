@@ -1449,13 +1449,13 @@
       '<span class="g-sheet-title">Demande de réservation</span>' +
       '<button type="submit" class="g-save">Envoyer</button></div>' +
       '<div class="g-sheet-body">' +
-      '<p class="g-abs-intro g-req-intro">' + icon('plus') + '<span>Tes clients volent avec nos pilotes. Les places sont bloquées jusqu\'à la réponse de l\'administrateur. Tu encaisses tes clients et tu nous reverses le montant.</span></p>' +
+      '<p class="g-abs-intro g-req-intro">' + icon('plus') + '<span>Tes clients volent avec nos pilotes. Les places sont bloquées jusqu\'à la réponse de l\'administrateur.</span></p>' +
       '<input class="g-name" name="name" placeholder="Nom du client ou du groupe" autocomplete="off" required>' +
       '<div class="g-frow">' + icon('cal') + '<div class="g-fcol"><input type="date" name="date" min="' + C.today + '" value="' + date + '" required>' +
       '<div class="g-slots g-req-slots"><span class="g-muted">Chargement des horaires…</span></div></div></div>' +
       '<div class="g-frow">' + icon('people') + '<div class="g-fcol"><label class="g-lbl">Passagers pour nos pilotes</label>' +
       '<div class="g-stepper"><button type="button" data-rstep="-1" aria-label="Moins">−</button><input type="number" name="passengers" value="1" min="1" max="20" inputmode="numeric"><button type="button" data-rstep="1" aria-label="Plus">+</button></div>' +
-      '<label class="g-switch g-req-extra"><input type="checkbox" name="extra"><span>Je vole aussi un passager (extra, en plus des places)</span></label></div></div>' +
+      '<label class="g-switch g-req-extra"><input type="checkbox" name="extra"><span>Je vole aussi</span></label></div></div>' +
       '<div class="g-frow">' + icon('plane') + '<div class="g-fcol"><select name="flight_id"><option value="0">Type de vol…</option></select></div></div>' +
       '<div class="g-frow">' + icon('phone') + '<div class="g-fcol"><input type="tel" name="phone" placeholder="Téléphone du client (facultatif)"></div></div>' +
       '<div class="g-frow">' + icon('scale') + '<div class="g-fcol"><input type="text" name="weights" placeholder="Poids des passagers (kg, facultatif)"></div></div>' +
@@ -1466,8 +1466,8 @@
     function n() { return Math.max(1, parseInt(form.passengers.value, 10) || 1); }
     function summary() {
       var x = n(), ex = form.extra.checked ? 1 : 0;
-      sumEl.innerHTML = '<b>' + x + ' vol' + (x > 1 ? 's' : '') + ' par nos pilotes</b>' + (ex ? ' + 1 vol par toi (extra)' : '') +
-        '<span>Total ' + (x + ex) + ' passager' + (x + ex > 1 ? 's' : '') + ' · à nous reverser : <b>' + chf(x * price) + '</b></span>';
+      sumEl.innerHTML = '<b>' + x + ' passager' + (x > 1 ? 's' : '') + ' avec nos pilotes</b>' + (ex ? ' + 1 avec toi' : '') +
+        '<span>Total : ' + (x + ex) + ' passager' + (x + ex > 1 ? 's' : '') + '</span>';
     }
     function renderSlots() {
       if (!slots.length) { slotsEl.innerHTML = '<span class="g-muted">Aucun horaire disponible ce jour-là.</span>'; sel = null; summary(); return; }
@@ -1521,14 +1521,13 @@
     loadSlots();
   }
 
-  // Encadré « Demande de pilote » : qui l'a faite, combien, montant à reverser
+  // Encadré « Demande de pilote » : qui l'a faite et combien de passagers
   function requestInfo(b) {
     if (!b.requested_by) return '';
     var p = pilotsById()[b.requested_by], who = p ? p.name : 'un pilote';
     var ours = b.passengers - (b.extra_seats || 0);
     return '<div class="g-reqbox' + (b.status === 'request' ? ' pending' : '') + '"><b>' + icon('plus') + (b.status === 'request' ? 'Demande en attente' : 'Demande acceptée') + ' · ' + esc(who) + '</b>' +
-      '<span>' + ours + ' vol' + (ours > 1 ? 's' : '') + ' par nos pilotes' + (b.extra_seats ? ' + ' + b.extra_seats + ' en extra par ' + esc(who) : '') + '</span>' +
-      (C.canEdit && b.price !== undefined ? '<span>' + esc(who) + ' encaisse et nous doit <b>' + chf(b.price) + '</b></span>' : '') + '</div>';
+      '<span>' + ours + ' passager' + (ours > 1 ? 's' : '') + ' avec nos pilotes' + (b.extra_seats ? ' + ' + esc(who) + ' vole aussi' : '') + '</span></div>';
   }
 
   var PRESETS = ['Météo', 'Compétition', 'Pilote absent', 'Groupe privé', 'Fermeture'];

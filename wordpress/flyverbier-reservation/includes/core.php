@@ -125,6 +125,32 @@ function fvr_t(string $lang, string $fr, string $en): string
     return $lang === 'en' ? $en : $fr;
 }
 
+// Réservations actives d'un jour : [['time' => …, 'pax' => places prises (sans les places « je vole aussi »)]]
+function fvr_day_bookings(string $date, int $excludeId = 0): array
+{
+    global $wpdb;
+    return array_map(function ($r) {
+        return ['time' => $r['time'], 'pax' => (int) $r['pax']];
+    }, $wpdb->get_results($wpdb->prepare('SELECT time, passengers - extra_seats AS pax FROM ' . fvr_table('bookings')
+        . " WHERE date = %s AND status <> 'cancelled' AND id <> %d", $date, $excludeId), ARRAY_A) ?: []);
+}
+
+/**
+ * Places prises sur un créneau : réservations à cette heure + réservations à une heure « libre »
+ * (hors créneaux, ex. 11:00) qui chevauchent ce créneau (un vol dure 1 h).
+ */
+function fvr_slot_taken(array $rows, string $time, array $slotTimes): int
+{
+    $t = fvr_minutes($time);
+    $n = 0;
+    foreach ($rows as $r) {
+        if ($r['time'] === $time || (!in_array($r['time'], $slotTimes, true) && abs(fvr_minutes($r['time']) - $t) < FVR_SLOT_MINUTES)) {
+            $n += $r['pax'];
+        }
+    }
+    return $n;
+}
+
 /**
  * Places restantes par créneau pour une date. [] si la date est fermée ou hors période.
  */
@@ -140,13 +166,7 @@ function fvr_availability(string $date): array
         return [];
     }
 
-    $taken = [];
-    $rows = $wpdb->get_results($wpdb->prepare(
-        'SELECT time, SUM(passengers - extra_seats) AS taken FROM ' . fvr_table('bookings')
-        . " WHERE date = %s AND status <> 'cancelled' GROUP BY time", $date), ARRAY_A);
-    foreach ($rows as $r) {
-        $taken[$r['time']] = (int) $r['taken'];
-    }
+    $rows = fvr_day_bookings($date);
 
     // Délai minimum (ex. 24 h) : les créneaux trop proches ne sont plus proposés en ligne
     $cutoff = max(fvr_booking_cutoff(), current_time('Y-m-d H:i'));
@@ -155,15 +175,16 @@ function fvr_availability(string $date): array
     }
     $events = fvr_events_between($date, $date);
     $out = [];
+    $daySlots = fvr_slots_for_date($date);
     // Horaires habituels + créneaux ajoutés depuis l'agenda (ponctuels ou récurrents)
-    foreach (fvr_slots_for_date($date) as $time => $capacity) {
+    foreach ($daySlots as $time => $capacity) {
         $s = ['time' => $time, 'capacity' => $capacity];
         if ($date . ' ' . $time <= $cutoff) {
             continue;
         }
         // Les événements (météo, pilote absent…) retirent des places libres
         $blocked = fvr_event_blocked($events, $date, $s['time']);
-        $free = $blocked === PHP_INT_MAX ? 0 : (int) $s['capacity'] - ($taken[$s['time']] ?? 0) - $blocked;
+        $free = $blocked === PHP_INT_MAX ? 0 : (int) $s['capacity'] - fvr_slot_taken($rows, $time, array_keys($daySlots)) - $blocked;
         $out[] = ['time' => $s['time'], 'remaining' => max(0, $free)];
     }
     return $out;

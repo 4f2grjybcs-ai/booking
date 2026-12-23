@@ -24,20 +24,59 @@ function fvr_request_free(string $date, int $excludeId = 0): array
     if ($date < fvr_today() || $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . fvr_table('blocked') . ' WHERE date = %s', $date))) {
         return [];
     }
-    $taken = [];
-    foreach ($wpdb->get_results($wpdb->prepare('SELECT time, SUM(passengers - extra_seats) AS t FROM ' . fvr_table('bookings')
-        . " WHERE date = %s AND status <> 'cancelled' AND id <> %d GROUP BY time", $date, $excludeId), ARRAY_A) ?: [] as $r) {
-        $taken[$r['time']] = (int) $r['t'];
-    }
+    $rows = fvr_day_bookings($date, $excludeId);
     $events = fvr_events_between($date, $date);
     $now = current_time('Y-m-d H:i');
+    $daySlots = fvr_slots_for_date($date);
     $out = [];
-    foreach (fvr_slots_for_date($date) as $time => $cap) {
+    foreach ($daySlots as $time => $cap) {
         if ($date . ' ' . $time <= $now) {
             continue;
         }
         $blocked = fvr_event_blocked($events, $date, $time);
-        $out[$time] = $blocked === PHP_INT_MAX ? 0 : max(0, $cap - ($taken[$time] ?? 0) - $blocked);
+        $out[$time] = $blocked === PHP_INT_MAX ? 0 : max(0, $cap - fvr_slot_taken($rows, $time, array_keys($daySlots)) - $blocked);
+    }
+    return $out;
+}
+
+/**
+ * « Autre heure » : toutes les 30 min de 08:00 à 18:00 (hors créneaux habituels).
+ * Impossible si l'heure chevauche un vol déjà réservé (un vol dure 1 h) ou un événement qui bloque tout.
+ * Places = pilotes attribuables automatiquement et libres à cette heure (sans le pilote qui demande).
+ * Renvoie [heure => places libres] (0 = impossible).
+ */
+function fvr_request_custom(string $date, int $requesterId, int $excludeId = 0): array
+{
+    global $wpdb;
+    if ($date < fvr_today() || $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM ' . fvr_table('blocked') . ' WHERE date = %s', $date))) {
+        return [];
+    }
+    $rows = fvr_day_bookings($date, $excludeId);
+    $slotTimes = array_keys(fvr_slots_for_date($date));
+    $events = fvr_events_between($date, $date);
+    $now = current_time('Y-m-d H:i');
+    $pilots = array_filter(fvr_pilots(true), function ($p) use ($requesterId) { return $p['default_rank'] > 0 && $p['id'] !== $requesterId; });
+    $out = [];
+    for ($m = 8 * 60; $m <= 18 * 60; $m += 30) {
+        $time = sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
+        if (in_array($time, $slotTimes, true) || $date . ' ' . $time <= $now) {
+            continue;
+        }
+        $clash = false;
+        foreach ($rows as $r) {
+            if (abs(fvr_minutes($r['time']) - $m) < FVR_SLOT_MINUTES) {
+                $clash = true;
+                break;
+            }
+        }
+        $blocked = fvr_event_blocked($events, $date, $time);
+        if ($clash || $blocked === PHP_INT_MAX) {
+            $out[$time] = 0;
+            continue;
+        }
+        $busy = fvr_busy_pilots($date, $time, $excludeId);
+        $free = count(array_filter($pilots, function ($p) use ($busy) { return !in_array($p['id'], $busy, true); }));
+        $out[$time] = max(0, $free - $blocked);
     }
     return $out;
 }
@@ -98,11 +137,14 @@ add_action('rest_api_init', function () {
             if (!fvr_valid_date($date)) {
                 return new WP_Error('invalid', 'Date invalide.', ['status' => 400]);
             }
-            $slots = [];
+            $slots = $custom = [];
             foreach (fvr_request_free($date) as $time => $free) {
                 $slots[] = ['time' => $time, 'free' => $free];
             }
-            return ['date' => $date, 'slots' => $slots, 'price' => fvr_pilot_flight_price(),
+            foreach (fvr_request_custom($date, (int) fvr_pilot_from_request($req)['id']) as $time => $free) {
+                $custom[] = ['time' => $time, 'free' => $free];
+            }
+            return ['date' => $date, 'slots' => $slots, 'custom' => $custom, 'price' => fvr_pilot_flight_price(),
                     'flights' => array_map(function ($f) { return ['id' => (int) $f['id'], 'name' => $f['name']]; }, fvr_active_flights())];
         },
     ]);
@@ -130,6 +172,15 @@ add_action('rest_api_init', function () {
             }
             fvr_lock(true);
             $free = fvr_request_free($date);
+            if (!isset($free[$time])) {
+                // Autre heure (toutes les 30 min) : pas de chevauchement avec un vol réservé
+                $custom = fvr_request_custom($date, (int) $pilot['id']);
+                if (isset($custom[$time]) && $custom[$time] === 0) {
+                    fvr_lock(false);
+                    return new WP_Error('unavailable', 'Cette heure chevauche un vol déjà réservé (un vol dure 1 h).', ['status' => 409]);
+                }
+                $free = $custom;
+            }
             if (!isset($free[$time])) {
                 fvr_lock(false);
                 return new WP_Error('unavailable', "Cet horaire n'est pas disponible ce jour-là.", ['status' => 409]);

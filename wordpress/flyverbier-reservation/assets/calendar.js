@@ -541,9 +541,13 @@
     return total;
   }
   function slotFree(ds, date, time, cap, excludeId) {
+    var slotTimes = slotsFor(ds, date).map(function (s) { return s.time; }), t = mins(time);
     var taken = ds.bookings.reduce(function (n, x) {
-      // La place « extra » d'une demande de pilote ne prend pas de place du créneau
-      return n + (x.date === date && x.time === time && x.status !== 'cancelled' && x.id !== excludeId ? x.passengers - (x.extra_seats || 0) : 0);
+      if (x.date !== date || x.status === 'cancelled' || x.id === excludeId) return n;
+      // Même heure, ou vol à une autre heure (ex. 11:00) qui chevauche ce créneau (un vol dure 1 h)
+      var hit = x.time === time || (slotTimes.indexOf(x.time) === -1 && Math.abs(mins(x.time) - t) < DURATION);
+      // La place « je vole aussi » d'une demande de pilote ne prend pas de place du créneau
+      return n + (hit ? x.passengers - (x.extra_seats || 0) : 0);
     }, 0);
     var blocked = eventBlocked(ds, date, time);
     return { taken: taken, blocked: blocked, free: blocked === Infinity ? 0 : Math.max(0, cap - taken - blocked) };
@@ -1442,7 +1446,7 @@
   // ---------- Demande de réservation d'un pilote (pour ses clients) ----------
   function requestBooking(date) {
     date = date && date >= C.today ? date : C.today;
-    var price = 100, slots = [], sel = null;
+    var slots = [], custom = [], sel = null;
     var bg = openSheet(
       '<form class="g-form" novalidate>' +
       '<div class="g-sheet-bar"><button type="button" class="g-icon-btn" data-close aria-label="Fermer">' + icon('close') + '</button>' +
@@ -1452,7 +1456,8 @@
       '<p class="g-abs-intro g-req-intro">' + icon('plus') + '<span>Tes clients volent avec nos pilotes. Les places sont bloquées jusqu\'à la réponse de l\'administrateur.</span></p>' +
       '<input class="g-name" name="name" placeholder="Nom du client ou du groupe" autocomplete="off" required>' +
       '<div class="g-frow">' + icon('cal') + '<div class="g-fcol"><input type="date" name="date" min="' + C.today + '" value="' + date + '" required>' +
-      '<div class="g-slots g-req-slots"><span class="g-muted">Chargement des horaires…</span></div></div></div>' +
+      '<div class="g-slots g-req-slots"><span class="g-muted">Chargement des horaires…</span></div>' +
+      '<label class="g-lbl g-req-other">Ou une autre heure<select name="other"><option value="">Choisir une heure…</option></select></label></div></div>' +
       '<div class="g-frow">' + icon('people') + '<div class="g-fcol"><label class="g-lbl">Passagers pour nos pilotes</label>' +
       '<div class="g-stepper"><button type="button" data-rstep="-1" aria-label="Moins">−</button><input type="number" name="passengers" value="1" min="1" max="20" inputmode="numeric"><button type="button" data-rstep="1" aria-label="Plus">+</button></div>' +
       '<label class="g-switch g-req-extra"><input type="checkbox" name="extra"><span>Je vole aussi</span></label></div></div>' +
@@ -1469,9 +1474,18 @@
       sumEl.innerHTML = '<b>' + x + ' passager' + (x > 1 ? 's' : '') + ' avec nos pilotes</b>' + (ex ? ' + 1 avec toi' : '') +
         '<span>Total : ' + (x + ex) + ' passager' + (x + ex > 1 ? 's' : '') + '</span>';
     }
+    function renderOther() {
+      var o = form.other, cur = slots.some(function (s) { return s.time === sel; }) ? '' : (sel || '');
+      o.innerHTML = '<option value="">' + (custom.length ? 'Choisir une heure…' : 'Aucune autre heure possible') + '</option>' + custom.map(function (c) {
+        var ok = c.free >= n();
+        return '<option value="' + c.time + '"' + (ok ? '' : ' disabled') + (c.time === cur ? ' selected' : '') + '>' + c.time +
+          (c.free === 0 ? ' — occupé' : ok ? ' — ' + c.free + ' pilote' + (c.free > 1 ? 's' : '') + ' libre' + (c.free > 1 ? 's' : '') : ' — pas assez de pilotes') + '</option>';
+      }).join('');
+    }
     function renderSlots() {
-      if (!slots.length) { slotsEl.innerHTML = '<span class="g-muted">Aucun horaire disponible ce jour-là.</span>'; sel = null; summary(); return; }
-      if (sel && !slots.some(function (s) { return s.time === sel && s.free >= n(); })) sel = null;
+      if (sel && !slots.concat(custom).some(function (s) { return s.time === sel && s.free >= n(); })) sel = null;
+      renderOther();
+      if (!slots.length) { slotsEl.innerHTML = '<span class="g-muted">Aucun créneau ouvert ce jour-là.</span>'; summary(); return; }
       slotsEl.innerHTML = slots.map(function (s) {
         var ok = s.free >= n();
         return '<button type="button" class="g-slotchip' + (s.time === sel ? ' on' : '') + (ok ? '' : ' full') + '" data-rtime="' + s.time + '"' + (ok ? '' : ' disabled') + '>' +
@@ -1482,8 +1496,8 @@
     function loadSlots() {
       slotsEl.innerHTML = '<span class="g-muted">Chargement des horaires…</span>';
       api('pilot/request-slots', { date: form.date.value }).then(function (res) {
-        price = res.price;
         slots = res.slots || [];
+        custom = res.custom || [];
         var fs = form.flight_id;
         if (fs.options.length === 1) (res.flights || []).forEach(function (f) { var o = document.createElement('option'); o.value = f.id; o.textContent = f.name; fs.appendChild(o); });
         if (fs.options.length > 1 && fs.value === '0') fs.selectedIndex = 1;
@@ -1499,6 +1513,7 @@
     form.addEventListener('change', function (e) {
       if (state.sheet) state.sheet.dirty = true;
       if (e.target.name === 'date') { sel = null; loadSlots(); }
+      if (e.target.name === 'other') { sel = form.other.value || null; renderSlots(); }
       if (e.target.name === 'passengers' || e.target.name === 'extra') renderSlots();
     });
     form.addEventListener('submit', function (e) {

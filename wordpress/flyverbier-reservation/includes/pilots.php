@@ -81,9 +81,16 @@ function fvr_assignments(array $bookings): array
 function fvr_busy_pilots(string $date, string $time, int $excludeBooking = 0): array
 {
     global $wpdb;
-    $busy = array_map('intval', $wpdb->get_col($wpdb->prepare(
-        'SELECT a.pilot_id FROM ' . fvr_table('assign') . ' a JOIN ' . fvr_table('bookings') . ' b ON b.id = a.booking_id'
-        . " WHERE b.date = %s AND b.time = %s AND b.status <> 'cancelled' AND b.id <> %d", $date, $time, $excludeBooking)));
+    // Un vol dure 1 h : un pilote qui vole à 10:30 n'est pas libre à 11:00
+    $busy = [];
+    $t = fvr_minutes($time);
+    foreach ($wpdb->get_results($wpdb->prepare(
+        'SELECT a.pilot_id, b.time FROM ' . fvr_table('assign') . ' a JOIN ' . fvr_table('bookings') . ' b ON b.id = a.booking_id'
+        . " WHERE b.date = %s AND b.status <> 'cancelled' AND b.id <> %d", $date, $excludeBooking), ARRAY_A) ?: [] as $r) {
+        if (abs(fvr_minutes($r['time']) - $t) < FVR_SLOT_MINUTES) {
+            $busy[] = (int) $r['pilot_id'];
+        }
+    }
     // Les pilotes absents (absence déclarée) ne sont pas proposés
     return array_values(array_unique(array_merge($busy, fvr_absent_pilots($date, $time))));
 }

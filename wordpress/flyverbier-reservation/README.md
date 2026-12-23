@@ -62,3 +62,11 @@
 - Colonnes `requested_by`, `extra_seats` ; places libres = passagers − places extra.
 - Bannière « Notifications coupées » déplacée en haut de l'écran.
 - v1.22.1 : la demande ne parle plus d'argent (formulaire, notifications, e-mail, encadré) ; « extra » remplacé par la case « Je vole aussi ». Le montant reste calculé pour les statistiques.
+
+## v1.23 – Demande de pilote : autre heure (toutes les 30 min)
+
+- En plus des créneaux ouverts, menu « Ou une autre heure » de 08:00 à 18:00 toutes les 30 min.
+  Une heure qui chevauche un vol déjà réservé (vol = 1 h) est « occupé » et ne peut pas être choisie ;
+  places = pilotes attribuables libres à cette heure (sans le demandeur).
+- Un vol à une heure libre (ex. 11:00) retire ses places des créneaux qu'il chevauche (ex. 11:30),
+  en ligne comme dans l'agenda ; un pilote qui vole à 11:00 n'est plus proposé à 11:30.

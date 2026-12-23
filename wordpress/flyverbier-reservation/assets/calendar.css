@@ -616,3 +616,4 @@ html, body.fvr-cal-page { overflow-x: hidden; max-width: 100%; -webkit-text-size
 .g-reqact small { flex-basis: 100%; }
 /* Bannière notifications en haut : ne recouvre plus les boutons Demande / Absence */
 .g-pushwarn { top: calc(68px + env(safe-area-inset-top, 0px)); bottom: auto !important; }
+.g-req-other { margin-top: 10px; max-width: 320px; }

@@ -233,7 +233,8 @@ add_action('shutdown', function () {
     $tokens = [];
     foreach ($queue as [$pid, $msg]) {
         if (!isset($tokens[$pid])) {
-            $tokens[$pid] = (string) $wpdb->get_var($wpdb->prepare('SELECT token FROM ' . fvr_table('pilots') . ' WHERE id = %d', $pid));
+            $tokens[$pid] = $pid === 0 ? fvr_admin_token()
+                : (string) $wpdb->get_var($wpdb->prepare('SELECT token FROM ' . fvr_table('pilots') . ' WHERE id = %d', $pid));
         }
         $msg['url'] = add_query_arg(['fvr_planning' => $tokens[$pid], 'd' => $msg['date']], home_url('/'));
         $msg['tag'] = 'fvr-' . md5($msg['title'] . $msg['body']);
@@ -276,7 +277,8 @@ add_action('template_redirect', function () {
 }, 5);
 
 add_action('rest_api_init', function () {
-    $pilotOnly = function (WP_REST_Request $req) { return fvr_pilot_from_request($req) !== null; };
+    // Appareil d'un pilote (lien personnel) ou de l'administrateur (agenda principal) ; administrateur = « pilote » 0
+    $pilotOnly = function (WP_REST_Request $req) { return fvr_push_owner($req) !== null; };
 
     // Enregistre l'abonnement d'un appareil du pilote
     register_rest_route('fvr/v1', '/pilot/push', [
@@ -284,7 +286,7 @@ add_action('rest_api_init', function () {
         'permission_callback' => $pilotOnly,
         'callback'            => function (WP_REST_Request $req) {
             global $wpdb;
-            $pilot = fvr_pilot_from_request($req);
+            $pilot = ['id' => fvr_push_owner($req)];
             $p = (array) $req->get_json_params();
             $endpoint = esc_url_raw((string) ($p['endpoint'] ?? ''), ['https']);
             $keys = (array) ($p['keys'] ?? []);
@@ -307,7 +309,7 @@ add_action('rest_api_init', function () {
         'permission_callback' => $pilotOnly,
         'callback'            => function (WP_REST_Request $req) {
             global $wpdb;
-            $pilot = fvr_pilot_from_request($req);
+            $pilot = ['id' => fvr_push_owner($req)];
             $endpoint = (string) ($req->get_json_params()['endpoint'] ?? '');
             $wpdb->delete(fvr_table('push'), ['endpoint_hash' => hash('sha256', $endpoint), 'pilot_id' => $pilot['id']]);
             return ['ok' => true];
@@ -320,6 +322,13 @@ add_action('rest_api_init', function () {
         'permission_callback' => $pilotOnly,
         'callback'            => function (WP_REST_Request $req) {
             $pilot = fvr_pilot_from_request($req);
+            if (!$pilot) {
+                $sent = fvr_push_to_pilot(0, [
+                    'title' => '🔔 Notifications activées', 'body' => 'Vous serez prévenu des nouvelles réservations en ligne et des absences des pilotes.',
+                    'url' => fvr_admin_planning_url(), 'tag' => 'fvr-test',
+                ]);
+                return $sent ? ['ok' => true, 'sent' => $sent] : new WP_Error('push', 'Envoi impossible pour le moment.', ['status' => 502]);
+            }
             $sent = fvr_push_to_pilot($pilot['id'], [
                 'title' => '🔔 Notifications activées', 'body' => 'Tu seras prévenu quand un vol t\'est attribué, déplacé ou annulé.',
                 'url' => fvr_pilot_planning_url($pilot), 'tag' => 'fvr-test',
@@ -328,6 +337,24 @@ add_action('rest_api_init', function () {
         },
     ]);
 });
+
+// Propriétaire des notifications : id du pilote, 0 pour l'administrateur, null sinon
+function fvr_push_owner(WP_REST_Request $req): ?int
+{
+    $pilot = fvr_pilot_from_request($req);
+    if ($pilot) {
+        return (int) $pilot['id'];
+    }
+    return fvr_can_edit_calendar($req) ? 0 : null;
+}
+
+// Notification pour l'administrateur (envoyée en fin de requête)
+function fvr_notify_admin(string $title, string $body, string $date): void
+{
+    if ($date >= fvr_today()) {
+        $GLOBALS['fvr_push_queue'][] = [0, ['title' => $title, 'body' => $body, 'date' => $date]];
+    }
+}
 
 function fvr_push_count(int $pilotId): int
 {

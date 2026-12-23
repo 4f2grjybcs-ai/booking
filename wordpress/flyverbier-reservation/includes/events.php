@@ -184,7 +184,10 @@ add_action('rest_api_init', function () {
             }
             $conflicts = fvr_absence_conflicts($pilot['id'], $days, $allDay, (string) ($p['start'] ?? ''), (string) ($p['end'] ?? ''));
 
-            // Prévient l'administrateur
+            // Prévient l'administrateur (notification sur l'agenda principal + e-mail)
+            fvr_notify_admin('🚫 Absence de ' . $pilot['name'],
+                ($from === $to ? fvr_short_date($from) : fvr_short_date($from) . ' → ' . fvr_short_date($to))
+                . ($allDay ? ' (journée)' : ' ' . $p['start'] . '–' . $p['end']) . ($conflicts ? ' · ⚠️ ' . count($conflicts) . ' vol(s) à réattribuer' : ''), $from);
             $admin = fvr_settings()['admin_email'];
             if ($admin) {
                 $when = ($from === $to ? fvr_format_date($from) : 'du ' . fvr_format_date($from) . ' au ' . fvr_format_date($to))
@@ -211,7 +214,11 @@ add_action('rest_api_init', function () {
             global $wpdb;
             $pilot = fvr_pilot_from_request($req);
             // Un pilote ne peut supprimer que ses propres absences
+            $date = (string) $wpdb->get_var($wpdb->prepare('SELECT date FROM ' . fvr_table('events') . ' WHERE id = %d AND pilot_id = %d', (int) $req['id'], $pilot['id']));
             $n = $wpdb->delete(fvr_table('events'), ['id' => (int) $req['id'], 'pilot_id' => $pilot['id']]);
+            if ($n && $date) {
+                fvr_notify_admin('↩️ Absence retirée · ' . $pilot['name'], fvr_short_date($date) . ' : ' . $pilot['name'] . ' est de nouveau disponible', $date);
+            }
             return $n ? ['ok' => true] : new WP_Error('forbidden', 'Absence introuvable.', ['status' => 404]);
         },
     ]);

@@ -1561,7 +1561,7 @@
         return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(C.push.key) });
       });
     }).then(function (sub) {
-      pushPref(null);
+      pushPref('on');
       return savePushSub(sub);
     });
   }
@@ -1585,6 +1585,8 @@
   var pushChecking = false, pushChecked = 0;
   function ensurePush() {
     if (!C.push || !pushSupported() || pushChecking || pushPref() === 'off') return;
+    // Administrateur : seulement s'il a déjà activé les notifications sur cet appareil
+    if (!C.me && pushPref() !== 'on') return;
     if (Date.now() - pushChecked < 60000) return;
     pushChecking = true;
     pushChecked = Date.now();
@@ -1644,7 +1646,10 @@
   function openPush() {
     var head = '<div class="g-sheet-bar"><button type="button" class="g-icon-btn" data-close aria-label="Fermer">' + icon('close') + '</button>' +
       '<span class="g-sheet-title">Notifications</span></div><div class="g-sheet-body g-push">';
-    var what = '<p class="g-muted">Tu reçois une notification sur ce téléphone quand un vol t\'est <b>attribué</b>, <b>retiré</b>, <b>déplacé</b> ou <b>annulé</b>.</p>';
+    var what = isPilot || C.me
+      ? '<p class="g-muted">Tu reçois une notification sur ce téléphone quand un vol t\'est <b>attribué</b>, <b>retiré</b>, <b>déplacé</b> ou <b>annulé</b>.</p>'
+      : '<p class="g-muted">Vous recevez une notification sur cet appareil à chaque <b>nouvelle réservation en ligne</b> et quand un pilote <b>déclare</b> ou <b>retire une absence</b>.</p>' +
+        (C.token ? '' : '<p class="g-muted">Sur iPhone : ouvrez l\'agenda avec votre lien administrateur, ajoutez-le à l\'écran d\'accueil, puis activez ici.</p>');
     if (!pushSupported()) {
       var help = isIOS() && !isStandalone()
         ? '<ol class="g-steps"><li>Touche le bouton <b>Partager</b> (carré avec une flèche) de Safari.</li><li>Choisis <b>« Sur l\'écran d\'accueil »</b>.</li>' +

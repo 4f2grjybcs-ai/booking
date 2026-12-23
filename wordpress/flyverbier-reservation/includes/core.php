@@ -256,6 +256,7 @@ function fvr_create_booking(array $in)
     if ($ok) {
         fvr_update_booking_pilots($bookingId, null, true);
         fvr_notify_changes(null, fvr_booking_snapshot($bookingId));
+        fvr_notify_admin('🆕 Nouvelle réservation en ligne', fvr_short_date($date) . ' à ' . $time . ' · ' . $name . ' (' . $pax . ' pax) · ' . $flight['name'], $date);
     }
     fvr_lock(false);
     if (!$ok) {

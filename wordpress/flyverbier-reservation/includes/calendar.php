@@ -305,7 +305,8 @@ function fvr_calendar_config(bool $canEdit, string $token = '', ?array $pilot = 
         'me'       => $pilot ? ['id' => (int) $pilot['id'], 'name' => $pilot['name']] : null,
         'onlyMine' => $pilot && isset($pilot['see_all']) && !(int) $pilot['see_all'],
         'start'    => isset($_GET['d']) && fvr_valid_date($_GET['d']) ? $_GET['d'] : '',
-        'push'     => $pilot && function_exists('fvr_push_available') && fvr_push_available() ? [
+        // Notifications : pilote (lien personnel) ou administrateur (agenda principal)
+        'push'     => ($pilot || $canEdit) && function_exists('fvr_push_available') && fvr_push_available() ? [
             'key'   => fvr_vapid()['public'],
             'sw'    => add_query_arg('fvr_sw', '1', home_url('/')),
             'scope' => home_url('/?fvr_planning='),

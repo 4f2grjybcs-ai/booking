@@ -37,3 +37,10 @@
 - Page Pilotes : case « Peut voir tous les vols dans son agenda » (cochée par défaut).
 - Décochée : le planning du pilote (données, recherche) ne contient que les réservations où il a une place ;
   le choix « Mes vols / Tous les vols » disparaît. Le filtre est fait côté serveur (colonne `see_all`).
+
+## v1.21 – Notifications pour l'administrateur (agenda principal)
+
+- Cloche 🔔 aussi dans l'agenda principal (lien administrateur ou connecté à WordPress).
+- Notification à chaque nouvelle réservation en ligne, et quand un pilote déclare ou retire une absence
+  (avec le nombre de vols à réattribuer). Abonnements stockés avec `pilot_id = 0`.
+- Réactivation automatique comme pour les pilotes, une fois activées sur l'appareil.

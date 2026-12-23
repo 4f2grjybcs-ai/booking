@@ -83,6 +83,7 @@ function fvr_install(): void
   default_rank int(11) NOT NULL DEFAULT 0,
   token varchar(64) NOT NULL,
   active tinyint(1) NOT NULL DEFAULT 1,
+  see_all tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY  (id),
   UNIQUE KEY token (token)
 ) $charset;");

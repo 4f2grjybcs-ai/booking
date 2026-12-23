@@ -76,6 +76,25 @@ function fvr_can_edit_calendar(WP_REST_Request $req): bool
     return !empty($ctx['admin']);
 }
 
+// Pilote qui ne doit voir que ses propres vols (case « Peut voir tous les vols » décochée) : son id, sinon 0
+function fvr_only_pilot($token): int
+{
+    if (current_user_can(fvr_cap())) {
+        return 0;
+    }
+    $ctx = fvr_token_context($token);
+    $p = $ctx['pilot'] ?? null;
+    return $p && isset($p['see_all']) && !(int) $p['see_all'] ? (int) $p['id'] : 0;
+}
+
+// Garde uniquement les réservations où ce pilote a une place
+function fvr_filter_pilot_bookings(array $bookings, int $pilotId): array
+{
+    return $pilotId ? array_values(array_filter($bookings, function ($b) use ($pilotId) {
+        return in_array($pilotId, array_map('intval', $b['pilots'] ?? []), true);
+    })) : $bookings;
+}
+
 function fvr_can_view_calendar(WP_REST_Request $req): bool
 {
     return current_user_can(fvr_cap()) || fvr_token_context($req->get_param('token')) !== null;
@@ -148,13 +167,13 @@ function fvr_bookings_with_pilots(array $rows, bool $canEdit): array
     }, $rows);
 }
 
-function fvr_calendar_data(string $from, string $to, bool $canEdit): array
+function fvr_calendar_data(string $from, string $to, bool $canEdit, int $onlyPilot = 0): array
 {
     global $wpdb;
     $bookings = $wpdb->get_results($wpdb->prepare(
         'SELECT * FROM ' . fvr_table('bookings') . ' WHERE date BETWEEN %s AND %s ORDER BY date, time, id', $from, $to), ARRAY_A);
 
-    $bookings = fvr_bookings_with_pilots($bookings, $canEdit);
+    $bookings = fvr_filter_pilot_bookings(fvr_bookings_with_pilots($bookings, $canEdit), $onlyPilot);
 
     $data = [
         'from'     => $from,
@@ -228,7 +247,7 @@ add_action('rest_api_init', function () {
                 return new WP_Error('invalid', 'Période invalide.', ['status' => 400]);
             }
             $rev = fvr_rev(); // lue avant les données : une modification pendant la lecture rendra la page « pas à jour »
-            $res = rest_ensure_response(fvr_calendar_data($from, $to, fvr_can_edit_calendar($req)));
+            $res = rest_ensure_response(fvr_calendar_data($from, $to, fvr_can_edit_calendar($req), fvr_only_pilot($req->get_param('token'))));
             $res->header('X-FVR-Rev', $rev);
             $res->header('Cache-Control', 'no-store');
             $res->header('X-Robots-Tag', 'noindex');
@@ -250,7 +269,7 @@ add_action('rest_api_init', function () {
         'methods'             => 'GET',
         'permission_callback' => 'fvr_can_view_calendar',
         'callback'            => function (WP_REST_Request $req) {
-            $res = rest_ensure_response(['bookings' => fvr_search_bookings((string) $req->get_param('q'), fvr_can_edit_calendar($req))]);
+            $res = rest_ensure_response(['bookings' => fvr_filter_pilot_bookings(fvr_search_bookings((string) $req->get_param('q'), fvr_can_edit_calendar($req)), fvr_only_pilot($req->get_param('token')))]);
             $res->header('Cache-Control', 'no-store');
             return $res;
         },
@@ -284,6 +303,7 @@ function fvr_calendar_config(bool $canEdit, string $token = '', ?array $pilot = 
 {
     return [
         'me'       => $pilot ? ['id' => (int) $pilot['id'], 'name' => $pilot['name']] : null,
+        'onlyMine' => $pilot && isset($pilot['see_all']) && !(int) $pilot['see_all'],
         'start'    => isset($_GET['d']) && fvr_valid_date($_GET['d']) ? $_GET['d'] : '',
         'push'     => $pilot && function_exists('fvr_push_available') && fvr_push_available() ? [
             'key'   => fvr_vapid()['public'],
@@ -335,7 +355,7 @@ add_action('template_redirect', function () {
     $to = max(gmdate('Y-m-d', strtotime($anchor . ' +38 days')),
         gmdate('Y-m-d', strtotime('sunday this week', strtotime(gmdate('Y-m-t', strtotime($anchor . ' 12:00:00')) . ' 12:00:00'))));
     $config['initialRev'] = fvr_rev();
-    $config['initial'] = fvr_calendar_data($from, $to, $canEdit);
+    $config['initial'] = fvr_calendar_data($from, $to, $canEdit, $ctx ? fvr_only_pilot($token) : 0);
     $site = get_bloginfo('name');
     ?><!DOCTYPE html>
 <html lang="fr">

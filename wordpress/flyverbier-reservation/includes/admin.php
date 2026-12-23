@@ -161,6 +161,7 @@ add_action('admin_post_fvr', function () {
                 'name' => sanitize_text_field($p['name'] ?? ''), 'phone' => sanitize_text_field($p['phone'] ?? ''),
                 'email' => sanitize_email($p['email'] ?? ''), 'color' => $color,
                 'default_rank' => max(0, (int) ($p['default_rank'] ?? 0)), 'active' => empty($p['active']) ? 0 : 1,
+                'see_all' => empty($p['see_all']) ? 0 : 1,
             ];
             if ($data['name'] === '') {
                 fvr_back($pilotsUrl, 'Le nom du pilote est requis.', true);
@@ -797,7 +798,7 @@ function fvr_page_pilots(): void
     $pilots = fvr_pilots();
     $colors = ['#0b57d0', '#0b8043', '#e37400', '#8e24aa', '#d81b60', '#039be5', '#795548', '#3f51b5'];
     $new = ['id' => 0, 'name' => '', 'phone' => '', 'email' => '', 'color' => $colors[count($pilots) % count($colors)],
-            'default_rank' => 0, 'active' => 1, 'token' => ''];
+            'default_rank' => 0, 'active' => 1, 'see_all' => 1, 'token' => ''];
     $maxRank = max(5, count($pilots) + 1);
     ?>
     <div class="wrap fvr-admin">
@@ -816,7 +817,8 @@ function fvr_page_pilots(): void
         <div class="fvr-panel fvr-pilot-card<?php echo $pl['active'] ? '' : ' fvr-inactive'; ?>" style="--c:<?php echo esc_attr($pl['color']); ?>">
           <h2><?php echo $pl['id'] ? esc_html($pl['name']) : 'Ajouter un pilote'; ?>
             <?php if ($pl['id'] && $pl['default_rank']): ?><span class="fvr-rank">Pilote n°<?php echo (int) $pl['default_rank']; ?> par défaut</span><?php endif; ?>
-            <?php if (!$pl['active']): ?><span class="fvr-rank">inactif</span><?php endif; ?></h2>
+            <?php if (!$pl['active']): ?><span class="fvr-rank">inactif</span><?php endif; ?>
+            <?php if ($pl['id'] && isset($pl['see_all']) && !(int) $pl['see_all']): ?><span class="fvr-rank">ses vols uniquement</span><?php endif; ?></h2>
           <?php echo fvr_form_open('save_pilot', 'id="' . $fid . '"'); ?>
             <input type="hidden" name="id" value="<?php echo (int) $pl['id']; ?>">
             <div class="fvr-grid">
@@ -834,6 +836,8 @@ function fvr_page_pilots(): void
               <label>Couleur <input type="color" name="color" value="<?php echo esc_attr($pl['color']); ?>"></label>
             </div>
             <label class="fvr-check"><input type="checkbox" name="active" value="1"<?php checked($pl['active'], 1); ?>> Actif (peut être attribué, lien fonctionnel)</label>
+            <label class="fvr-check"><input type="checkbox" name="see_all" value="1"<?php checked((int) ($pl['see_all'] ?? 1), 1); ?>> Peut voir <strong>tous les vols</strong> dans son agenda
+              <span class="description">(décoché : il ne voit que les vols qui lui sont attribués)</span></label>
             <p><button class="button button-primary"><?php echo $pl['id'] ? 'Enregistrer' : 'Ajouter le pilote'; ?></button></p>
           </form>
           <?php if ($pl['id']): ?>

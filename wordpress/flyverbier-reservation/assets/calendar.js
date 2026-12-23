@@ -61,7 +61,7 @@
   var isPilot = !!C.me && !C.canEdit; // lien personnel d'un pilote
   var state = {
     view: store('view') || (mq.matches ? (C.canEdit ? 'list' : 'day') : 'week'),
-    mine: !!C.me && store('mine') !== '0',
+    mine: !!C.me && (C.onlyMine || store('mine') !== '0'),
     anchor: C.start || C.today,
     pushOn: false,
     rev: null, sync: 'ok',
@@ -504,7 +504,7 @@
   }
 
   function filterBar() {
-    if (!C.me) return '';
+    if (!C.me || C.onlyMine) return '';
     return '<div class="g-filter" role="tablist">' +
       '<button type="button" data-mine="1"' + (state.mine ? ' class="on"' : '') + '>' + icon('pilot') + 'Mes vols</button>' +
       '<button type="button" data-mine="0"' + (!state.mine ? ' class="on"' : '') + '>Tous les vols</button></div>';
@@ -1749,7 +1749,7 @@
     if ((el = t.closest('[data-menu]'))) { var m = el.nextElementSibling; m.hidden = !m.hidden; return; }
     if ((el = t.closest('[data-view]'))) { closeMenus(); return setView(el.getAttribute('data-view')); }
     if ((el = t.closest('[data-nav]'))) return shift(+el.getAttribute('data-nav'));
-    if ((el = t.closest('[data-mine]'))) { state.mine = el.getAttribute('data-mine') === '1'; store('mine', state.mine ? '1' : '0'); return render(); }
+    if ((el = t.closest('[data-mine]')) && !C.onlyMine) { state.mine = el.getAttribute('data-mine') === '1'; store('mine', state.mine ? '1' : '0'); return render(); }
     if ((el = t.closest('[data-mini]'))) {
       var d = toDate(state.anchor);
       state.anchor = toStr(new Date(d.getFullYear(), d.getMonth() + (+el.getAttribute('data-mini')), 1, 12));

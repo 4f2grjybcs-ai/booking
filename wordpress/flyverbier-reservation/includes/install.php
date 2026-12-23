@@ -64,6 +64,8 @@ function fvr_install(): void
   status varchar(20) NOT NULL DEFAULT 'pending',
   lang char(2) NOT NULL DEFAULT 'fr',
   source varchar(10) NOT NULL DEFAULT '',
+  requested_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  extra_seats int(11) NOT NULL DEFAULT 0,
   cancelled_at datetime DEFAULT NULL,
   link_key varchar(32) NOT NULL DEFAULT '',
   admin_notes text NOT NULL,

@@ -94,10 +94,13 @@ function fvr_filter_pilot_bookings(array $bookings, int $pilotId): array
         return $bookings;
     }
     $mine = array_values(array_filter($bookings, function ($b) use ($pilotId) {
-        return in_array($pilotId, array_map('intval', $b['pilots'] ?? []), true);
+        return in_array($pilotId, array_map('intval', $b['pilots'] ?? []), true) || (int) ($b['requested_by'] ?? 0) === $pilotId;
     }));
     // Coordonnées du client masquées : le pilote ne peut pas récupérer le téléphone ni l'e-mail de vos clients
-    return array_map(function ($b) {
+    return array_map(function ($b) use ($pilotId) {
+        if ((int) ($b['requested_by'] ?? 0) === $pilotId) {
+            return $b; // ses propres clients (demande qu'il a faite)
+        }
         $b['phone'] = '';
         unset($b['email']);
         return $b;
@@ -125,7 +128,7 @@ function fvr_ics_url(): string
 function fvr_booking_view(array $b, bool $canEdit): array
 {
     $fields = ['id', 'reference', 'date', 'time', 'flight_id', 'flight_name', 'passengers', 'name', 'phone',
-               'weights', 'message', 'status', 'admin_notes'];
+               'weights', 'message', 'status', 'admin_notes', 'requested_by', 'extra_seats'];
     if ($canEdit) {
         array_push($fields, 'price', 'email', 'created_at');
     }
@@ -133,6 +136,8 @@ function fvr_booking_view(array $b, bool $canEdit): array
     $out['id'] = (int) $out['id'];
     $out['passengers'] = (int) $out['passengers'];
     $out['flight_id'] = (int) $out['flight_id'];
+    $out['requested_by'] = (int) ($out['requested_by'] ?? 0);
+    $out['extra_seats'] = (int) ($out['extra_seats'] ?? 0);
     if (isset($out['price'])) {
         $out['price'] = (float) $out['price'];
     }

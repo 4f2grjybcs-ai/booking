@@ -92,7 +92,7 @@ function fvr_busy_pilots(string $date, string $time, int $excludeBooking = 0): a
  * Complète les sièges « auto » avec les pilotes par défaut disponibles.
  * $seats : liste de valeurs par siège — id de pilote, 0 (à définir) ou 'auto'.
  */
-function fvr_resolve_seats(array $seats, int $pax, string $date, string $time, int $bookingId = 0): array
+function fvr_resolve_seats(array $seats, int $pax, string $date, string $time, int $bookingId = 0, array $exclude = []): array
 {
     $pax = max(1, $pax);
     $seats = array_slice(array_values($seats), 0, $pax);
@@ -114,7 +114,7 @@ function fvr_resolve_seats(array $seats, int $pax, string $date, string $time, i
             }
         }
     }
-    $busy = fvr_busy_pilots($date, $time, $bookingId);
+    $busy = array_merge(fvr_busy_pilots($date, $time, $bookingId), array_map('intval', $exclude));
     $defaults = array_filter($valid, function ($p) { return $p['active'] && $p['default_rank'] > 0; });
     uasort($defaults, function ($a, $b) { return $a['default_rank'] - $b['default_rank']; });
     foreach ($seats as $i => $v) {

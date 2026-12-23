@@ -163,7 +163,7 @@ function fvr_push_to_pilot(int $pilotId, array $message): int
 function fvr_booking_snapshot(int $id): ?array
 {
     global $wpdb;
-    $b = $wpdb->get_row($wpdb->prepare('SELECT id, date, time, status, name, passengers, flight_name FROM ' . fvr_table('bookings')
+    $b = $wpdb->get_row($wpdb->prepare('SELECT id, date, time, status, name, passengers, flight_name, requested_by, extra_seats FROM ' . fvr_table('bookings')
         . ' WHERE id = %d', $id), ARRAY_A);
     if (!$b) {
         return null;
@@ -191,12 +191,19 @@ function fvr_notify_changes(?array $before, ?array $after): void
     if (!$ref) {
         return;
     }
-    $was = $before && $before['status'] !== 'cancelled' ? $before['pilots'] : [];
-    $now = $after && $after['status'] !== 'cancelled' ? $after['pilots'] : [];
+    fvr_notify_request_changes($before, $after);
+    // Demande de pilote en attente : les pilotes ne sont prévenus qu'une fois la demande acceptée
+    $was = $before && !in_array($before['status'], ['cancelled', 'request'], true) ? $before['pilots'] : [];
+    $now = $after && !in_array($after['status'], ['cancelled', 'request'], true) ? $after['pilots'] : [];
+    $requester = (int) ($ref['requested_by'] ?? 0);
     $label = function ($b) {
         return fvr_short_date($b['date']) . ' à ' . $b['time'] . ' · ' . $b['name'] . ' (' . (int) $b['passengers'] . ' pax)';
     };
     foreach (array_unique(array_merge($was, $now)) as $pid) {
+        // Le pilote qui a fait la demande reçoit « Demande acceptée » à la place de « Nouveau vol »
+        if ($requester && (int) $pid === $requester && $before && $before['status'] === 'request') {
+            continue;
+        }
         $in = in_array($pid, $now, true);
         $had = in_array($pid, $was, true);
         $msg = null;

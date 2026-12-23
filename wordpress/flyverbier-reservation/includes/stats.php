@@ -48,7 +48,7 @@ function fvr_stats_compute(string $from, string $to): array
 
     $blank = ['bookings' => 0, 'pax' => 0, 'revenue' => 0.0, 'cancelled' => 0, 'cancelled_pax' => 0, 'cancelled_revenue' => 0.0];
     $tot = $blank + ['done' => 0, 'done_pax' => 0, 'upcoming' => 0, 'upcoming_pax' => 0, 'pending' => 0,
-        'online' => 0, 'admin' => 0, 'unknown_src' => 0, 'en' => 0, 'lead_sum' => 0, 'lead_n' => 0, 'unassigned' => 0];
+        'online' => 0, 'admin' => 0, 'pilot' => 0, 'unknown_src' => 0, 'requests_pending' => 0, 'owed' => 0.0, 'en' => 0, 'lead_sum' => 0, 'lead_n' => 0, 'unassigned' => 0];
     $perPilot = [];
     $perMonth = [];
     $perFlight = [];
@@ -58,6 +58,13 @@ function fvr_stats_compute(string $from, string $to): array
     foreach ($bookings as $b) {
         $pax = (int) $b['passengers'];
         $price = (float) $b['price'];
+        // Demande de pilote pas encore acceptée : comptée à part
+        if ($b['status'] === 'request') {
+            $tot['requests_pending']++;
+            continue;
+        }
+        $requester = (int) ($b['requested_by'] ?? 0);
+        $extra = (int) ($b['extra_seats'] ?? 0);
         $cancelled = $b['status'] === 'cancelled';
         $past = $b['date'] < $today;
         $m = (int) substr($b['date'], 5, 2);
@@ -65,17 +72,31 @@ function fvr_stats_compute(string $from, string $to): array
         $flight = $b['flight_name'] ?: 'Vol';
         $perFlight[$flight] = $perFlight[$flight] ?? $blank;
 
-        $seatPrice = $pax ? $price / $pax : 0;
+        // Demande de pilote : la place « extra » du pilote demandeur ne rapporte rien, les autres = prix d'un vol pilote
+        $seatPrice = $pax - $extra > 0 ? $price / ($pax - $extra) : 0;
         $seats = $assign[(int) $b['id']] ?? [];
+        $extraLeft = $extra;
+        if ($requester && !isset($perPilot[$requester])) {
+            $perPilot[$requester] = ['done' => 0, 'upcoming' => 0, 'cancelled' => 0, 'revenue' => 0.0, 'absence_days' => 0];
+        }
+        if ($requester && !$cancelled) {
+            $perPilot[$requester]['requests'] = ($perPilot[$requester]['requests'] ?? 0) + 1;
+            $perPilot[$requester]['owed'] = ($perPilot[$requester]['owed'] ?? 0) + $price;
+            $tot['owed'] += $price;
+        }
         foreach ($seats as $pid) {
             if (!isset($perPilot[$pid])) {
-                $perPilot[$pid] = ['done' => 0, 'upcoming' => 0, 'cancelled' => 0, 'revenue' => 0.0, 'bookings' => [], 'absence_days' => 0];
+                $perPilot[$pid] = ['done' => 0, 'upcoming' => 0, 'cancelled' => 0, 'revenue' => 0.0, 'absence_days' => 0];
+            }
+            $isExtra = $extraLeft > 0 && $pid === $requester;
+            if ($isExtra) {
+                $extraLeft--;
             }
             if ($cancelled) {
                 $perPilot[$pid]['cancelled']++;
             } else {
                 $perPilot[$pid][$past ? 'done' : 'upcoming']++;
-                $perPilot[$pid]['revenue'] += $seatPrice;
+                $perPilot[$pid]['revenue'] += $isExtra ? 0 : $seatPrice;
             }
         }
 
@@ -100,7 +121,7 @@ function fvr_stats_compute(string $from, string $to): array
             $tot['pending']++;
         }
         $src = $b['source'] ?? '';
-        $tot[$src === 'online' ? 'online' : ($src === 'admin' ? 'admin' : 'unknown_src')]++;
+        $tot[in_array($src, ['online', 'admin', 'pilot'], true) ? $src : 'unknown_src']++;
         if (($b['lang'] ?? 'fr') === 'en') {
             $tot['en']++;
         }
@@ -111,7 +132,7 @@ function fvr_stats_compute(string $from, string $to): array
                 $tot['lead_n']++;
             }
         }
-        $tot['unassigned'] += max(0, $pax - count($seats));
+        $tot['unassigned'] += max(0, $pax - count(array_filter($seats)));
         $perWeekday[(int) gmdate('N', strtotime($b['date'] . ' 12:00:00')) - 1] += $pax;
         $perTime[$b['time']] = ($perTime[$b['time']] ?? 0) + $pax;
     }
@@ -197,7 +218,9 @@ function fvr_page_stats(): void
         <div><span>Chiffre d'affaires</span><b><?php echo fvr_st_chf($t['revenue']); ?></b><small>Moyenne <?php echo $t['bookings'] ? fvr_st_chf($t['revenue'] / $t['bookings']) : '–'; ?> par réservation</small></div>
         <div class="fvr-stat-bad"><span>Annulations</span><b><?php echo $t['cancelled']; ?> <em><?php echo fvr_pct($t['cancelled'], $all); ?></em></b><small><?php echo $t['cancelled_pax']; ?> passagers · <?php echo fvr_st_chf($t['cancelled_revenue']); ?> perdus</small></div>
         <div><span>Réservées à l'avance</span><b><?php echo $t['lead_n'] ? round($t['lead_sum'] / $t['lead_n']) . ' j' : '–'; ?></b><small>en moyenne avant le vol</small></div>
-        <div><span>En ligne / par vous</span><b><?php echo $t['online']; ?> / <?php echo $t['admin']; ?></b><small><?php echo $t['unknown_src'] ? $t['unknown_src'] . ' anciennes non classées · ' : ''; ?><?php echo fvr_pct($t['en'], $t['bookings']); ?> en anglais</small></div>
+        <div><span>En ligne / par vous</span><b><?php echo $t['online']; ?> / <?php echo $t['admin']; ?></b><?php echo $t['pilot'] ? '<small>+ ' . $t['pilot'] . ' demandes de pilotes</small>' : ''; ?><small><?php echo $t['unknown_src'] ? $t['unknown_src'] . ' anciennes non classées · ' : ''; ?><?php echo fvr_pct($t['en'], $t['bookings']); ?> en anglais</small></div>
+        <?php if ($t['owed'] || $t['pilot']): ?><div><span>Demandes des pilotes</span><b><?php echo $t['pilot']; ?></b><small><?php echo fvr_st_chf($t['owed']); ?> à recevoir des pilotes (inclus dans le CA)</small></div><?php endif; ?>
+        <?php if ($t['requests_pending']): ?><div><span>Demandes à traiter</span><b><?php echo $t['requests_pending']; ?></b><small>en attente de votre réponse</small></div><?php endif; ?>
         <?php if ($t['pending']): ?><div><span>En attente</span><b><?php echo $t['pending']; ?></b><small>à confirmer</small></div><?php endif; ?>
         <?php if ($t['unassigned']): ?><div><span>Places sans pilote</span><b><?php echo $t['unassigned']; ?></b><small>pilote « à définir »</small></div><?php endif; ?>
       </div>
@@ -207,7 +230,7 @@ function fvr_page_stats(): void
         <?php $maxP = max(1, ...array_map(function ($p) { return $p['done'] + $p['upcoming']; }, $s['pilots'] ?: [['done' => 0, 'upcoming' => 0]])); ?>
         <table class="widefat striped fvr-table">
           <thead><tr><th>Pilote</th><th class="num">Vols effectués</th><th class="num">À venir</th><th class="num">Annulés</th>
-            <th class="num">Part des vols</th><th class="num">Chiffre d'affaires</th><th class="num">Jours d'absence</th><th class="fvr-w-bar"></th></tr></thead>
+            <th class="num">Part des vols</th><th class="num">Chiffre d'affaires</th><th class="num">Jours d'absence</th><th class="num">Demandes · à reverser</th><th class="fvr-w-bar"></th></tr></thead>
           <tbody>
           <?php $sumFlown = array_sum(array_map(function ($p) { return $p['done'] + $p['upcoming']; }, $s['pilots'])); ?>
           <?php foreach ($s['pilots'] as $p): $n = $p['done'] + $p['upcoming']; ?>
@@ -219,14 +242,16 @@ function fvr_page_stats(): void
               <td class="num"><?php echo fvr_pct($n, $sumFlown); ?></td>
               <td class="num"><?php echo fvr_st_chf($p['revenue']); ?></td>
               <td class="num"><?php echo $p['absence_days'] ?: '–'; ?></td>
+              <td class="num"><?php echo !empty($p['requests']) ? $p['requests'] . ' · ' . fvr_st_chf($p['owed']) : '–'; ?></td>
               <td><?php echo fvr_bar($n, $maxP, $p['color']); ?></td>
             </tr>
           <?php endforeach; ?>
-          <?php if (!$s['pilots']): ?><tr><td colspan="8">Aucun pilote.</td></tr><?php endif; ?>
+          <?php if (!$s['pilots']): ?><tr><td colspan="9">Aucun pilote.</td></tr><?php endif; ?>
           </tbody>
         </table>
         <p class="description">1 vol = 1 passager emmené (biplace). Le chiffre d'affaires est réparti par passager.
-          Annulés = places attribuées au pilote sur des réservations annulées.</p>
+          Annulés = places attribuées au pilote sur des réservations annulées.
+          Demandes : réservations faites par le pilote pour ses clients ; il encaisse et vous reverse le montant (son vol en extra ne compte pas).</p>
       </div>
 
       <?php if (!$per['month']): $maxM = max(1, ...array_map(function ($m) { return $m['pax']; }, $s['months'] ?: [['pax' => 0]])); ?>
@@ -301,9 +326,9 @@ add_action('admin_post_fvr_stats_export', function () {
     fwrite($out, "\xEF\xBB\xBF");
     fputcsv($out, ['Statistiques', $per['label']], ';');
     fputcsv($out, [], ';');
-    fputcsv($out, ['Pilote', 'Vols effectués', 'À venir', 'Annulés', "Chiffre d'affaires (CHF)", "Jours d'absence"], ';');
+    fputcsv($out, ['Pilote', 'Vols effectués', 'À venir', 'Annulés', "Chiffre d'affaires (CHF)", "Jours d'absence", 'Demandes', 'À reverser (CHF)'], ';');
     foreach ($s['pilots'] as $p) {
-        fputcsv($out, [$p['name'], $p['done'], $p['upcoming'], $p['cancelled'], round($p['revenue'], 2), $p['absence_days']], ';');
+        fputcsv($out, [$p['name'], $p['done'], $p['upcoming'], $p['cancelled'], round($p['revenue'], 2), $p['absence_days'], $p['requests'] ?? 0, round($p['owed'] ?? 0, 2)], ';');
     }
     fputcsv($out, [], ';');
     fputcsv($out, ['Référence', 'Date', 'Heure', 'Vol', 'Passagers', 'Prix (CHF)', 'Statut', 'Pilotes', 'Client', 'Source', 'Langue', 'Réservée le', 'Annulée le'], ';');
@@ -312,7 +337,7 @@ add_action('admin_post_fvr_stats_export', function () {
         $names = array_map(function ($pid) use ($s) { return $s['pilotsById'][$pid]['name'] ?? '?'; }, $s['assign'][(int) $b['id']] ?? []);
         fputcsv($out, [$b['reference'], $b['date'], $b['time'], $b['flight_name'], $b['passengers'], $b['price'],
             $labels[$b['status']] ?? $b['status'], implode(', ', $names), $b['name'],
-            ['online' => 'En ligne', 'admin' => 'Par vous'][$b['source'] ?? ''] ?? '', strtoupper($b['lang'] ?? 'fr'),
+            ['online' => 'En ligne', 'admin' => 'Par vous', 'pilot' => 'Demande pilote'][$b['source'] ?? ''] ?? '', strtoupper($b['lang'] ?? 'fr'),
             $b['created_at'], $b['cancelled_at'] ?? ''], ';');
     }
     fclose($out);

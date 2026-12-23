@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
 add_action('admin_menu', function () {
     global $wpdb;
     $pending = (int) $wpdb->get_var('SELECT COUNT(*) FROM ' . fvr_table('bookings')
-        . " WHERE status = 'pending' AND date >= '" . esc_sql(fvr_today()) . "'");
+        . " WHERE status IN ('pending','request') AND date >= '" . esc_sql(fvr_today()) . "'");
     $bubble = $pending ? ' <span class="awaiting-mod">' . $pending . '</span>' : '';
 
     add_menu_page('Réservations', 'Réservations' . $bubble, fvr_cap(), 'fvr', 'fvr_page_bookings', 'dashicons-calendar-alt', 26);
@@ -213,6 +213,7 @@ add_action('admin_post_fvr', function () {
                 'auto_confirm'      => empty($p['auto_confirm']) ? 0 : 1,
                 'ref_prefix'        => sanitize_text_field($p['ref_prefix'] ?? 'FV'),
                 'contact_phone'     => sanitize_text_field($p['contact_phone'] ?? ''),
+                'pilot_flight_price' => max(0, (float) ($p['pilot_flight_price'] ?? 100)),
                 'from_name'         => sanitize_text_field($p['from_name'] ?? '') ?: fvr_mail_defaults()['from_name'],
                 'from_email'        => sanitize_email($p['from_email'] ?? '') ?: fvr_mail_defaults()['from_email'],
                 'client_subject'    => sanitize_text_field($p['client_subject'] ?? ''),
@@ -733,6 +734,8 @@ function fvr_page_settings(): void
             <label>Préfixe des références <input type="text" name="ref_prefix" maxlength="6" value="<?php echo esc_attr($s['ref_prefix']); ?>"></label>
             <label>Votre téléphone / WhatsApp (affiché sur la page de réservation du client)
               <input type="tel" name="contact_phone" value="<?php echo esc_attr($s['contact_phone'] ?? ''); ?>" placeholder="+41 79 123 45 67"></label>
+            <label>Prix d'un vol pour les demandes des pilotes (CHF, reversé par le pilote)
+              <input type="number" name="pilot_flight_price" min="0" step="1" value="<?php echo esc_attr($s['pilot_flight_price'] ?? 100); ?>"></label>
           </div>
           <p class="description">Utilisez une adresse de votre domaine (ex. reservation@<?php echo esc_html(fvr_site_domain()); ?>) :
             une adresse Gmail ou autre en expéditeur finit souvent dans les spams.</p>

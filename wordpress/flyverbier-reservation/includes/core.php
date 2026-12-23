@@ -23,6 +23,7 @@ function fvr_default_settings(): array
         'close_time'        => '18:00',
         'min_hours_before'  => 24,
         'contact_phone'     => '',
+        'pilot_flight_price' => 100,
     ] + fvr_mail_defaults();
 }
 
@@ -38,6 +39,7 @@ function fvr_status_labels(): array
         'confirmed' => 'Confirmée',
         'done'      => 'Effectuée',
         'cancelled' => 'Annulée',
+        'request'   => 'Demande pilote',
     ];
 }
 
@@ -140,7 +142,7 @@ function fvr_availability(string $date): array
 
     $taken = [];
     $rows = $wpdb->get_results($wpdb->prepare(
-        'SELECT time, SUM(passengers) AS taken FROM ' . fvr_table('bookings')
+        'SELECT time, SUM(passengers - extra_seats) AS taken FROM ' . fvr_table('bookings')
         . " WHERE date = %s AND status <> 'cancelled' GROUP BY time", $date), ARRAY_A);
     foreach ($rows as $r) {
         $taken[$r['time']] = (int) $r['taken'];

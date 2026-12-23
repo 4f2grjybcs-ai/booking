@@ -46,3 +46,18 @@
 - Réactivation automatique comme pour les pilotes, une fois activées sur l'appareil.
 - v1.21.1 : pilotes « ses vols uniquement » : téléphone et e-mail des clients masqués (agenda, recherche, abonnement agenda), pas de recherche par numéro.
 - v1.21.2 : agenda sur iPhone sans zoom automatique en remplissant une réservation (champs en 16 px, maximum-scale=1, pas de défilement horizontal).
+
+## v1.22 – Demandes de réservation des pilotes
+
+- Planning pilote (lien personnel) : bouton **Demande** à côté d'Absence. Le pilote choisit date, horaire
+  (uniquement ceux avec assez de places libres), nombre de passagers pour nos pilotes, et « Je vole aussi
+  un passager (extra) » : sa place s'ajoute au créneau sans prendre de place.
+- La demande est une réservation au statut `request` (« Demande pilote ») : les places sont bloquées ;
+  nos pilotes sont attribués dans l'ordre (pilote 1, 2…, jamais le demandeur), le demandeur sur la place extra.
+- Prix = nombre de vols par nos pilotes × « Prix d'un vol pour les demandes des pilotes » (Paramètres, 100 CHF par défaut) ;
+  le pilote encaisse ses clients et reverse ce montant (noté dans les notes internes).
+- Agenda principal : encadré violet avec **Accepter / Refuser** (message facultatif) ; déplacer = changer date/heure puis Enregistrer.
+  Notification + e-mail à l'administrateur ; notification au pilote (acceptée, déplacée, refusée). Le pilote peut retirer sa demande.
+- Statistiques : demandes des pilotes, montant à recevoir, colonne « Demandes · à reverser » par pilote, demandes à traiter.
+- Colonnes `requested_by`, `extra_seats` ; places libres = passagers − places extra.
+- Bannière « Notifications coupées » déplacée en haut de l'écran.

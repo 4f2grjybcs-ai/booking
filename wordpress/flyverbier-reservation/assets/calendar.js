@@ -43,6 +43,7 @@
     cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     sms: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',
     wa: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c.3 2.3 2.2 4.2 4.5 4.5l1-1.2 2 .8-.3 1.6c-3.6.4-7.4-3.4-7-7L10.8 8l.8 2z"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
     ext: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'
   };
@@ -281,7 +282,7 @@
     return fetchRange(dates[0], dates[dates.length - 1], true).then(function () { render(); });
   }
 
-  function isMine(b) { return !!C.me && (b.pilots || []).indexOf(C.me.id) !== -1; }
+  function isMine(b) { return !!C.me && ((b.pilots || []).indexOf(C.me.id) !== -1 || b.requested_by === C.me.id); }
   function visible() {
     return state.data.bookings.filter(function (b) {
       return (state.showCancelled || b.status !== 'cancelled') && (!state.mine || isMine(b));
@@ -367,7 +368,8 @@
       '<div class="g-main">' + sidebar() +
       '<div class="g-content' + (state.anim ? ' g-anim-' + state.anim : '') + '">' + filterBar() + content() + '</div></div>' +
       (C.canEdit ? '<button type="button" class="g-fab" data-create aria-label="Créer">' + icon('plus') + '</button>' : '') +
-      (isPilot ? '<button type="button" class="g-fab g-fab-abs" data-absence>' + icon('block') + '<span>Absence</span></button>' : '');
+      (isPilot ? '<div class="g-fabs"><button type="button" class="g-fab g-fab-req" data-request>' + icon('plus') + '<span>Demande</span></button>' +
+        '<button type="button" class="g-fab g-fab-abs" data-absence>' + icon('block') + '<span>Absence</span></button></div>' : '');
 
     state.anim = '';
     var nb = root.querySelector('.g-body');
@@ -477,7 +479,8 @@
     return '<aside class="g-side">' +
       (C.canEdit ? '<button type="button" class="g-create" data-create>' + icon('plus') + '<span>Créer</span></button>' : '') +
       (C.canEdit ? '<button type="button" class="g-side-btn" data-openings>' + icon('open') + '<span>Créneaux disponibles</span></button>' : '') +
-      (isPilot ? '<button type="button" class="g-create" data-absence>' + icon('block') + '<span>Déclarer une absence</span></button>' : '') +
+      (isPilot ? '<button type="button" class="g-create" data-request>' + icon('plus') + '<span>Demande de réservation</span></button>' +
+        '<button type="button" class="g-create" data-absence>' + icon('block') + '<span>Déclarer une absence</span></button>' : '') +
       miniMonth() +
       '<div class="g-legend"><h3>Statuts</h3>' + Object.keys(C.statuses).map(function (k) {
         return '<div><span class="g-dot st-' + k + '"></span>' + esc(C.statuses[k]) + '</div>';
@@ -539,7 +542,8 @@
   }
   function slotFree(ds, date, time, cap, excludeId) {
     var taken = ds.bookings.reduce(function (n, x) {
-      return n + (x.date === date && x.time === time && x.status !== 'cancelled' && x.id !== excludeId ? x.passengers : 0);
+      // La place « extra » d'une demande de pilote ne prend pas de place du créneau
+      return n + (x.date === date && x.time === time && x.status !== 'cancelled' && x.id !== excludeId ? x.passengers - (x.extra_seats || 0) : 0);
     }, 0);
     var blocked = eventBlocked(ds, date, time);
     return { taken: taken, blocked: blocked, free: blocked === Infinity ? 0 : Math.max(0, cap - taken - blocked) };
@@ -790,6 +794,7 @@
       '<div class="g-sheet-body g-details">' +
       '<div class="g-dtitle"><span class="g-square st-' + esc(b.status) + '"></span><div><h2>' + esc(b.name) + '</h2>' +
       '<p>' + esc(longDate(b.date)) + ' · ' + esc(b.time) + ' – ' + hhmm(mins(b.time) + DURATION) + '</p></div></div>' +
+      requestInfo(b) +
       row('tag', esc(C.statuses[b.status] || b.status) + ' · réf. ' + esc(b.reference)) +
       row('people', b.passengers + ' passager' + (b.passengers > 1 ? 's' : '') + (b.weights ? ' · ' + esc(b.weights) + ' kg' : '')) +
       row('plane', esc(b.flight_name)) +
@@ -797,7 +802,17 @@
       row('phone', b.phone ? '<a href="tel:' + esc(intl(b.phone)) + '">' + esc(b.phone) + '</a>' : '') +
       row('chat', esc(b.message)) +
       row('note', esc(b.admin_notes)) +
-      contactButtons(b.phone, '') + '</div>', 'g-sheet-details');
+      contactButtons(b.phone, '') +
+      (C.me && b.requested_by === C.me.id && b.status === 'request' ? '<button type="button" class="g-delete" data-req-cancel>' + icon('trash') + 'Retirer ma demande</button>' : '') +
+      '</div>', 'g-sheet-details');
+    var rc = state.sheet && state.sheet.el.querySelector('[data-req-cancel]');
+    if (rc) rc.addEventListener('click', function () {
+      if (!confirm('Retirer cette demande ? Les places seront libérées.')) return;
+      rc.disabled = true;
+      api('pilot/request/' + b.id, null, { method: 'DELETE' }).then(function () {
+        closeSheet(true); toast('Demande retirée'); refreshDays([b.date]);
+      }).catch(function (err) { rc.disabled = false; toast(err.message); });
+    });
   }
 
   // Horaires proposés : de 8h à 18h, tous les quarts d'heure (+ l'heure actuelle si elle sort de cette plage)
@@ -830,6 +845,9 @@
       '<span class="g-sheet-title">' + (isNew ? 'Nouvelle réservation' : 'Réservation ' + esc(b.reference)) + '</span>' +
       '<button type="submit" class="g-save">Enregistrer</button></div>' +
       '<div class="g-sheet-body">' +
+      (b.requested_by ? requestInfo(b) + (b.status === 'request' ? '<div class="g-reqact"><button type="button" class="g-req-ok" data-req-accept>' + icon('check') + 'Accepter</button>' +
+        '<button type="button" class="g-chipbtn g-req-no" data-req-refuse>' + icon('close') + 'Refuser</button>' +
+        '<small class="g-muted">Déplacer : changez la date ou l\'heure ci-dessous, puis Enregistrer (le pilote est prévenu).</small></div>' : '') : '') +
       '<input class="g-name" name="name" placeholder="Nom du client" autocomplete="off" value="' + esc(b.name) + '" required>' +
       '<div class="g-status">' + Object.keys(C.statuses).map(function (k) {
         return '<label class="st-' + k + '"><input type="radio" name="status" value="' + k + '"' + (k === (b.status || 'confirmed') ? ' checked' : '') + '><span>' + esc(C.statuses[k]) + '</span></label>';
@@ -994,6 +1012,22 @@
         if (payload.date < range()[0] || payload.date > range()[1]) { state.anchor = payload.date; load(); }
         refreshDays([b.date, payload.date]);
       }).catch(function (err) { errEl.textContent = err.message; errEl.hidden = false; btn.disabled = false; btn.textContent = 'Enregistrer'; });
+    });
+    // Demande de pilote : accepter / refuser
+    var acc = form.querySelector('[data-req-accept]'), ref = form.querySelector('[data-req-refuse]');
+    if (acc) acc.addEventListener('click', function () {
+      acc.disabled = true;
+      api('admin/request/' + b.id + '/accept', null, { method: 'POST' }).then(function () {
+        closeSheet(true); toast('Demande acceptée — le pilote est prévenu'); refreshDays([b.date]);
+      }).catch(function (err) { acc.disabled = false; errEl.textContent = err.message; errEl.hidden = false; });
+    });
+    if (ref) ref.addEventListener('click', function () {
+      var reason = window.prompt('Refuser la demande ? Message pour le pilote (facultatif) :', '');
+      if (reason === null) return;
+      ref.disabled = true;
+      api('admin/request/' + b.id + '/refuse', null, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: reason }) }).then(function () {
+        closeSheet(true); toast('Demande refusée — places libérées'); refreshDays([b.date]);
+      }).catch(function (err) { ref.disabled = false; errEl.textContent = err.message; errEl.hidden = false; });
     });
     var del = form.querySelector('[data-delete]');
     if (del) del.addEventListener('click', function () {
@@ -1405,6 +1439,98 @@
     });
   }
 
+  // ---------- Demande de réservation d'un pilote (pour ses clients) ----------
+  function requestBooking(date) {
+    date = date && date >= C.today ? date : C.today;
+    var price = 100, slots = [], sel = null;
+    var bg = openSheet(
+      '<form class="g-form" novalidate>' +
+      '<div class="g-sheet-bar"><button type="button" class="g-icon-btn" data-close aria-label="Fermer">' + icon('close') + '</button>' +
+      '<span class="g-sheet-title">Demande de réservation</span>' +
+      '<button type="submit" class="g-save">Envoyer</button></div>' +
+      '<div class="g-sheet-body">' +
+      '<p class="g-abs-intro g-req-intro">' + icon('plus') + '<span>Tes clients volent avec nos pilotes. Les places sont bloquées jusqu\'à la réponse de l\'administrateur. Tu encaisses tes clients et tu nous reverses le montant.</span></p>' +
+      '<input class="g-name" name="name" placeholder="Nom du client ou du groupe" autocomplete="off" required>' +
+      '<div class="g-frow">' + icon('cal') + '<div class="g-fcol"><input type="date" name="date" min="' + C.today + '" value="' + date + '" required>' +
+      '<div class="g-slots g-req-slots"><span class="g-muted">Chargement des horaires…</span></div></div></div>' +
+      '<div class="g-frow">' + icon('people') + '<div class="g-fcol"><label class="g-lbl">Passagers pour nos pilotes</label>' +
+      '<div class="g-stepper"><button type="button" data-rstep="-1" aria-label="Moins">−</button><input type="number" name="passengers" value="1" min="1" max="20" inputmode="numeric"><button type="button" data-rstep="1" aria-label="Plus">+</button></div>' +
+      '<label class="g-switch g-req-extra"><input type="checkbox" name="extra"><span>Je vole aussi un passager (extra, en plus des places)</span></label></div></div>' +
+      '<div class="g-frow">' + icon('plane') + '<div class="g-fcol"><select name="flight_id"><option value="0">Type de vol…</option></select></div></div>' +
+      '<div class="g-frow">' + icon('phone') + '<div class="g-fcol"><input type="tel" name="phone" placeholder="Téléphone du client (facultatif)"></div></div>' +
+      '<div class="g-frow">' + icon('scale') + '<div class="g-fcol"><input type="text" name="weights" placeholder="Poids des passagers (kg, facultatif)"></div></div>' +
+      '<div class="g-frow">' + icon('chat') + '<div class="g-fcol"><textarea name="message" rows="2" placeholder="Message pour l\'administrateur (facultatif)"></textarea></div></div>' +
+      '<div class="g-req-sum"></div>' +
+      '<p class="g-error" hidden></p></div></form>', 'g-sheet-edit g-sheet-req');
+    var form = bg.querySelector('form'), errEl = form.querySelector('.g-error'), slotsEl = form.querySelector('.g-req-slots'), sumEl = form.querySelector('.g-req-sum');
+    function n() { return Math.max(1, parseInt(form.passengers.value, 10) || 1); }
+    function summary() {
+      var x = n(), ex = form.extra.checked ? 1 : 0;
+      sumEl.innerHTML = '<b>' + x + ' vol' + (x > 1 ? 's' : '') + ' par nos pilotes</b>' + (ex ? ' + 1 vol par toi (extra)' : '') +
+        '<span>Total ' + (x + ex) + ' passager' + (x + ex > 1 ? 's' : '') + ' · à nous reverser : <b>' + chf(x * price) + '</b></span>';
+    }
+    function renderSlots() {
+      if (!slots.length) { slotsEl.innerHTML = '<span class="g-muted">Aucun horaire disponible ce jour-là.</span>'; sel = null; summary(); return; }
+      if (sel && !slots.some(function (s) { return s.time === sel && s.free >= n(); })) sel = null;
+      slotsEl.innerHTML = slots.map(function (s) {
+        var ok = s.free >= n();
+        return '<button type="button" class="g-slotchip' + (s.time === sel ? ' on' : '') + (ok ? '' : ' full') + '" data-rtime="' + s.time + '"' + (ok ? '' : ' disabled') + '>' +
+          '<b>' + s.time + '</b><small>' + (s.free ? s.free + ' libre' + (s.free > 1 ? 's' : '') : 'complet') + '</small></button>';
+      }).join('');
+      summary();
+    }
+    function loadSlots() {
+      slotsEl.innerHTML = '<span class="g-muted">Chargement des horaires…</span>';
+      api('pilot/request-slots', { date: form.date.value }).then(function (res) {
+        price = res.price;
+        slots = res.slots || [];
+        var fs = form.flight_id;
+        if (fs.options.length === 1) (res.flights || []).forEach(function (f) { var o = document.createElement('option'); o.value = f.id; o.textContent = f.name; fs.appendChild(o); });
+        if (fs.options.length > 1 && fs.value === '0') fs.selectedIndex = 1;
+        renderSlots();
+      }).catch(function (err) { slotsEl.innerHTML = '<span class="g-error">' + esc(err.message) + '</span>'; });
+    }
+    form.addEventListener('click', function (e) {
+      var st = e.target.closest('[data-rstep]');
+      if (st) { form.passengers.value = Math.min(20, Math.max(1, n() + parseInt(st.getAttribute('data-rstep'), 10))); renderSlots(); return; }
+      var chip = e.target.closest('[data-rtime]');
+      if (chip && !chip.disabled) { sel = chip.getAttribute('data-rtime'); renderSlots(); }
+    });
+    form.addEventListener('change', function (e) {
+      if (state.sheet) state.sheet.dirty = true;
+      if (e.target.name === 'date') { sel = null; loadSlots(); }
+      if (e.target.name === 'passengers' || e.target.name === 'extra') renderSlots();
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      errEl.hidden = true;
+      var fail = function (m) { errEl.textContent = m; errEl.hidden = false; };
+      if (!form.name.value.trim()) { form.name.focus(); return fail('Indique le nom du client ou du groupe.'); }
+      if (!sel) return fail('Choisis un horaire.');
+      var payload = { name: form.name.value, date: form.date.value, time: sel, passengers: n(), extra: form.extra.checked ? 1 : 0,
+        flight_id: form.flight_id.value, phone: form.phone.value, weights: form.weights.value, message: form.message.value };
+      var btn = form.querySelector('.g-save');
+      btn.disabled = true; btn.textContent = 'Envoi…';
+      api('pilot/request', null, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(function () {
+        closeSheet(true);
+        refreshDays([payload.date]);
+        toast('Demande envoyée — tu seras prévenu de la réponse');
+      }).catch(function (err) { fail(err.message); btn.disabled = false; btn.textContent = 'Envoyer'; loadSlots(); });
+    });
+    summary();
+    loadSlots();
+  }
+
+  // Encadré « Demande de pilote » : qui l'a faite, combien, montant à reverser
+  function requestInfo(b) {
+    if (!b.requested_by) return '';
+    var p = pilotsById()[b.requested_by], who = p ? p.name : 'un pilote';
+    var ours = b.passengers - (b.extra_seats || 0);
+    return '<div class="g-reqbox' + (b.status === 'request' ? ' pending' : '') + '"><b>' + icon('plus') + (b.status === 'request' ? 'Demande en attente' : 'Demande acceptée') + ' · ' + esc(who) + '</b>' +
+      '<span>' + ours + ' vol' + (ours > 1 ? 's' : '') + ' par nos pilotes' + (b.extra_seats ? ' + ' + b.extra_seats + ' en extra par ' + esc(who) : '') + '</span>' +
+      (C.canEdit && b.price !== undefined ? '<span>' + esc(who) + ' encaisse et nous doit <b>' + chf(b.price) + '</b></span>' : '') + '</div>';
+  }
+
   var PRESETS = ['Météo', 'Compétition', 'Pilote absent', 'Groupe privé', 'Fermeture'];
 
   function editEvent(ev) {
@@ -1648,7 +1774,7 @@
       '<span class="g-sheet-title">Notifications</span></div><div class="g-sheet-body g-push">';
     var what = isPilot || C.me
       ? '<p class="g-muted">Tu reçois une notification sur ce téléphone quand un vol t\'est <b>attribué</b>, <b>retiré</b>, <b>déplacé</b> ou <b>annulé</b>.</p>'
-      : '<p class="g-muted">Vous recevez une notification sur cet appareil à chaque <b>nouvelle réservation en ligne</b> et quand un pilote <b>déclare</b> ou <b>retire une absence</b>.</p>' +
+      : '<p class="g-muted">Vous recevez une notification sur cet appareil à chaque <b>nouvelle réservation en ligne</b>, à chaque <b>demande d\'un pilote</b> et quand un pilote <b>déclare</b> ou <b>retire une absence</b>.</p>' +
         (C.token ? '' : '<p class="g-muted">Sur iPhone : ouvrez l\'agenda avec votre lien administrateur, ajoutez-le à l\'écran d\'accueil, puis activez ici.</p>');
     if (!pushSupported()) {
       var help = isIOS() && !isStandalone()
@@ -1772,6 +1898,7 @@
     if (t.closest('[data-openings]')) return openOpenings();
     if (t.closest('[data-push]')) return openPush();
     if (t.closest('[data-absence]')) return declareAbsence(state.view === 'day' || state.view === 'four' ? state.anchor : C.today);
+    if (t.closest('[data-request]')) return requestBooking(state.view === 'day' || state.view === 'four' ? state.anchor : C.today);
     if ((el = t.closest('[data-free-time]'))) {
       // Tout créneau (vert, bleu, complet, fermé) : menu réserver / places / fermer / supprimer
       return openSlotMenu(el.getAttribute('data-free-date'), el.getAttribute('data-free-time'));

@@ -586,3 +586,33 @@ html, body.fvr-cal-page { overflow-x: hidden; max-width: 100%; -webkit-text-size
   .g-sheet input:not([type=radio]):not([type=checkbox]), .g-sheet select, .g-sheet textarea,
   .g-form input:not([type=radio]):not([type=checkbox]):not(.g-name), .g-form select, .g-form textarea { font-size: 16px !important; }
 }
+
+/* Demandes de réservation des pilotes (v1.22) */
+.fvr-cal { --st-request: #7b1fa2; }
+.st-request { --st: var(--st-request, #7b1fa2); }
+.g-dot.st-request { background: #fff; border: 2px dashed var(--st); }
+.g-ev.st-request { background: repeating-linear-gradient(135deg, #f6eafc 0 8px, #efdcf9 8px 16px); color: #4a148c; border: 1px dashed var(--st); border-left: 4px solid var(--st); }
+.g-square.st-request { background: repeating-linear-gradient(135deg, #7b1fa2 0 3px, #e1bee7 3px 6px); }
+.g-fabs { position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.g-fabs .g-fab { position: static; }
+.g-fab-req { display: inline-flex !important; width: auto; padding: 0 18px 0 14px; gap: 8px; color: #0b57d0; font-weight: 600; font-size: 15px; }
+.g-fab-req .g-ic { width: 22px; height: 22px; }
+@media (min-width: 761px) { .g-fabs { display: none; } }
+.g-req-intro { background: #e8f0fe; color: #0b3d91; }
+.g-req-intro .g-ic { color: #0b57d0; }
+.g-sheet-req { max-width: 520px; }
+.g-req-slots { margin-top: 6px; }
+.g-slotchip:disabled { opacity: .45; }
+.g-req-extra { margin-top: 10px; }
+.g-req-sum { background: #f1f3f4; border-radius: 10px; padding: 10px 14px; margin: 8px 0 4px 40px; }
+.g-req-sum span { display: block; color: var(--g-muted); margin-top: 2px; }
+.g-reqbox { display: grid; gap: 2px; background: #f3e5f5; border: 1px dashed #7b1fa2; color: #4a148c; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+.g-reqbox b { display: flex; align-items: center; gap: 6px; }
+.g-reqbox:not(.pending) { background: #e8f5e9; border-color: #0b8043; color: #0d4f22; }
+.g-reqact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 14px; }
+.g-req-ok { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: #0b8043; color: #fff; font: inherit; font-weight: 600; padding: 9px 18px; cursor: pointer; }
+.g-req-ok .g-ic, .g-req-no .g-ic { width: 18px; height: 18px; }
+.g-req-no { color: #b3261e !important; }
+.g-reqact small { flex-basis: 100%; }
+/* Bannière notifications en haut : ne recouvre plus les boutons Demande / Absence */
+.g-pushwarn { top: calc(68px + env(safe-area-inset-top, 0px)); bottom: auto !important; }
